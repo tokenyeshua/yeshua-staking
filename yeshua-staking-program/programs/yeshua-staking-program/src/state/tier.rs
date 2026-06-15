@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
 
-// Cada tier
+#[derive(Clone, Copy, AnchorSerialize, AnchorDeserialize, InitSpace)]
 pub struct Tier {
     pub id: u8,
-    pub lock_period: u8,
+    pub lock_period: u64,
     pub apy: u8,
 }

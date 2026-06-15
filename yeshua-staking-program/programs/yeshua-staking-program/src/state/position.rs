@@ -4,7 +4,7 @@ use anchor_lang::prelude::*;
 #[account]
 #[derive(InitSpace)]
 pub struct StakePosition {
-    pub owner: Pubkey,
+    pub investor: Pubkey,
     pub amount: u64,
     pub lock_start: i64,
     pub lock_end: i64,

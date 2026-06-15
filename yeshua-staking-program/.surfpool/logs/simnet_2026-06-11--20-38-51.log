@@ -1,0 +1,54 @@
+[2026-06-11--20-38-51 INFO actix_server::builder] starting 5 workers
+[2026-06-11--20-38-51 INFO actix_server::server] Tokio runtime found; starting in existing Tokio runtime
+[2026-06-11--20-38-51 INFO actix_server::server] starting service: "actix-web-service-127.0.0.1:18488", workers: 5, listening on: 127.0.0.1:18488
+[2026-06-11--20-38-51 INFO parity_ws] Listening for new connections on 127.0.0.1:8900.
+[2026-06-11--20-39-00 INFO txtx::svm::deploy_program] [Recovery Instructions] - An ephemeral authority account will be created and funded to write to the buffer account.
+[2026-06-11--20-39-00 INFO txtx::svm::deploy_program] [Recovery Instructions] - Please save the following information in case the deployment fails and the account needs to be recovered:
+[2026-06-11--20-39-00 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority public key: 9yvptUzUs6B8rYJGF43H2ZUiu8xrrUHT3kwbKnKbiqSn
+[2026-06-11--20-39-00 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority secret key: [147, 151, 136, 226, 146, 222, 176, 68, 86, 111, 37, 253, 214, 66, 183, 161, 29, 79, 232, 136, 237, 173, 178, 151, 79, 144, 67, 192, 212, 78, 240, 185, 133, 114, 225, 174, 216, 29, 175, 89, 103, 234, 140, 154, 6, 9, 186, 246, 120, 106, 217, 130, 91, 80, 154, 145, 193, 51, 250, 75, 108, 255, 222, 159]
+[2026-06-11--20-39-00 INFO txtx::svm::deploy_program] Account Created - Ephemeral authority account created and funded to write to buffer
+[2026-06-11--20-39-00 INFO txtx::svm::deploy_program] [Recovery Instructions] - Creating program buffer account at pubkey ABuSBgDFVNLMRB3jbres9q5M1hzyBhH68uhUJXmt9jD1
+[2026-06-11--20-39-00 INFO txtx::svm::deploy_program] Account Created - Program buffer account created
+[2026-06-11--20-39-02 INFO txtx::svm::deploy_program] Buffer Ready - Writing to buffer account is complete
+[2026-06-11--20-39-03 INFO txtx::svm::deploy_program] Program Created - Program EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5 has been deployed
+[2026-06-11--20-39-04 INFO txtx::svm::deploy_program] Complete - Ephemeral authority account closed and leftover funds returned to payer
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET / HTTP/1.1" 200 7612 "-" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.014978
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/webpack-cd9d82e885c4ebdc.js HTTP/1.1" 200 4721 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000424
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/main-app-f867690012ee20f6.js HTTP/1.1" 200 222 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000137
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/04c1a432-edb03f65b9f1a1ca.js HTTP/1.1" 200 2700 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000583
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/1365-1770d8165586a8c0.js HTTP/1.1" 200 7706 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.001055
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/css/0d143f211c7df892.css HTTP/1.1" 200 27323 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.002854
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/b18b83b3-e1c480e403eefb06.js HTTP/1.1" 200 55445 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.002955
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/app/layout-9fda25069afc2794.js HTTP/1.1" 200 12398 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.001093
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/8298-3afc860dfe3c7887.js HTTP/1.1" 200 44395 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.003916
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/8370-021758b1cd213679.js HTTP/1.1" 200 88250 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.004436
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/8250-8d8b91de503069bf.js HTTP/1.1" 200 8463 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.001086
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/bd665b6f-d5ed9f4f3ae4ccb0.js HTTP/1.1" 200 14450 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.002293
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/69-2de999b83ce7b365.js HTTP/1.1" 200 80601 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.003971
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/2791-26d0c10b12b568d6.js HTTP/1.1" 200 15050 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000999
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/8122-64562bcd06159a5c.js HTTP/1.1" 200 16899 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.001830
+[2026-06-11--20-39-16 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/app/page-4a2892b714895647.js HTTP/1.1" 200 11473 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000860
+[2026-06-11--20-39-17 INFO actix_web::middleware::logger] 127.0.0.1 "GET /assets/txtx.png HTTP/1.1" 200 4197 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000102
+[2026-06-11--20-39-17 INFO actix_web::middleware::logger] 127.0.0.1 "GET /scenarios.txt?_rsc=3lb4g HTTP/1.1" 200 1602 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000134
+[2026-06-11--20-39-17 INFO actix_web::middleware::logger] 127.0.0.1 "GET /accounts.txt?_rsc=3lb4g HTTP/1.1" 200 1599 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000215
+[2026-06-11--20-39-17 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/app/scenarios/page-1f7657501a385f81.js HTTP/1.1" 200 8792 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000680
+[2026-06-11--20-39-17 INFO actix_web::middleware::logger] 127.0.0.1 "GET /_next/static/chunks/app/accounts/page-95a0936c2ea0cc61.js HTTP/1.1" 200 9964 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000743
+[2026-06-11--20-39-17 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:52402.
+[2026-06-11--20-39-17 INFO actix_web::middleware::logger] 127.0.0.1 "GET /config HTTP/1.1" 200 167 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000694
+[2026-06-11--20-39-17 INFO actix_web::middleware::logger] 127.0.0.1 "GET /config HTTP/1.1" 200 167 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000100
+[2026-06-11--20-39-18 INFO actix_web::middleware::logger] 127.0.0.1 "GET /favicon.ico HTTP/1.1" 200 1748 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000095
+[2026-06-11--20-39-59 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:37988.
+[2026-06-11--20-40-00 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:38004.
+[2026-06-11--20-40-40 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:58278.
+[2026-06-11--20-40-41 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:58280.
+[2026-06-11--20-41-05 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57486.
+[2026-06-11--20-41-06 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57500.
+[2026-06-11--20-42-45 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:50026.
+[2026-06-11--20-43-20 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:45744.
+[2026-06-11--20-43-21 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:45748.
+[2026-06-11--20-43-31 INFO actix_server::worker] shutting down idle worker
+[2026-06-11--20-43-31 INFO actix_server::worker] shutting down idle worker
+[2026-06-11--20-43-31 INFO actix_server::worker] shutting down idle worker
+[2026-06-11--20-43-31 INFO actix_server::worker] shutting down idle worker
+[2026-06-11--20-43-31 INFO actix_server::worker] shutting down idle worker
+[2026-06-11--20-43-31 INFO actix_server::accept] accept thread stopped
