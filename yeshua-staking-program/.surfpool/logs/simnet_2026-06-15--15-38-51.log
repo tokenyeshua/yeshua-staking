@@ -1,0 +1,24 @@
+[2026-06-15--15-38-51 INFO actix_server::builder] starting 5 workers
+[2026-06-15--15-38-51 INFO actix_server::server] Tokio runtime found; starting in existing Tokio runtime
+[2026-06-15--15-38-51 INFO actix_server::server] starting service: "actix-web-service-127.0.0.1:18488", workers: 5, listening on: 127.0.0.1:18488
+[2026-06-15--15-38-52 INFO parity_ws] Listening for new connections on 127.0.0.1:8900.
+[2026-06-15--15-38-52 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:58684.
+[2026-06-15--15-38-52 INFO actix_web::middleware::logger] 127.0.0.1 "GET /config HTTP/1.1" 200 167 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000139
+[2026-06-15--15-38-58 INFO txtx::svm::deploy_program] [Recovery Instructions] - An ephemeral authority account will be created and funded to write to the buffer account.
+[2026-06-15--15-38-58 INFO txtx::svm::deploy_program] [Recovery Instructions] - Please save the following information in case the deployment fails and the account needs to be recovered:
+[2026-06-15--15-38-58 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority public key: r1uEQFmoBcCq3QRsK2pxYSpzpNgXKMUwiQ1tWJCtcqC
+[2026-06-15--15-38-58 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority secret key: [223, 106, 147, 47, 114, 234, 44, 171, 54, 162, 175, 127, 45, 47, 123, 139, 29, 152, 133, 7, 3, 184, 110, 4, 231, 47, 53, 1, 184, 54, 52, 39, 12, 142, 122, 86, 142, 138, 236, 24, 159, 131, 175, 40, 56, 81, 240, 206, 68, 247, 104, 49, 133, 239, 90, 244, 159, 94, 184, 147, 19, 214, 82, 223]
+[2026-06-15--15-39-07 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:32854.
+[2026-06-15--15-39-08 ERROR txtx::svm::send_transaction] Failed - Failed to broadcast transaction
+[2026-06-15--15-39-08 ERROR txtx::svm::send_transaction] Failed - error: unable to send and confirm transaction (RPC response error -32002: Failed to process transaction: receiving on an empty and disconnected channel; )
+[2026-06-15--15-39-13 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:32920.
+[2026-06-15--15-39-14 ERROR litesvm] Program account EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5 is not executable.
+[2026-06-15--15-39-14 ERROR litesvm] Program account EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5 is not executable.
+[2026-06-15--15-39-14 ERROR litesvm] Program account EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5 is not executable.
+[2026-06-15--15-39-14 ERROR litesvm] Program account EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5 is not executable.
+[2026-06-15--15-39-32 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-39-32 INFO actix_server::accept] accept thread stopped
+[2026-06-15--15-39-32 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-39-32 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-39-32 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-39-32 INFO actix_server::worker] shutting down idle worker

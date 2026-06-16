@@ -4,4 +4,6 @@ use anchor_lang::prelude::*;
 pub enum ErrorCode {
     #[msg("Tier solicitado no existe.")]
     InvalidTier,
+    #[msg("Desbordamiento matemático en el contador.")]
+    MathOverflow,
 }

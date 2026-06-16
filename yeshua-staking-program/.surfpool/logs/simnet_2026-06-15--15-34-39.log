@@ -1,0 +1,22 @@
+[2026-06-15--15-34-39 INFO actix_server::builder] starting 5 workers
+[2026-06-15--15-34-39 INFO actix_server::server] Tokio runtime found; starting in existing Tokio runtime
+[2026-06-15--15-34-39 INFO actix_server::server] starting service: "actix-web-service-127.0.0.1:18488", workers: 5, listening on: 127.0.0.1:18488
+[2026-06-15--15-34-39 INFO actix_web::middleware::logger] 127.0.0.1 "GET /config HTTP/1.1" 200 167 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000174
+[2026-06-15--15-34-39 INFO parity_ws] Listening for new connections on 127.0.0.1:8900.
+[2026-06-15--15-34-40 INFO txtx::svm::deploy_program] [Recovery Instructions] - An ephemeral authority account will be created and funded to write to the buffer account.
+[2026-06-15--15-34-40 INFO txtx::svm::deploy_program] [Recovery Instructions] - Please save the following information in case the deployment fails and the account needs to be recovered:
+[2026-06-15--15-34-40 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority public key: 4yd2LN2Y7eLha5XJ2GVv4p8LyiXbsQgpuACkfdxSVb2
+[2026-06-15--15-34-40 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority secret key: [0, 255, 245, 202, 40, 86, 156, 35, 85, 38, 125, 246, 90, 234, 168, 42, 104, 234, 100, 169, 37, 113, 167, 10, 21, 53, 72, 58, 37, 28, 241, 156, 1, 4, 195, 155, 160, 213, 140, 27, 244, 71, 188, 80, 94, 76, 56, 48, 221, 255, 197, 22, 70, 12, 55, 244, 123, 152, 1, 140, 180, 80, 28, 125]
+[2026-06-15--15-34-41 INFO txtx::svm::deploy_program] Account Created - Ephemeral authority account created and funded to write to buffer
+[2026-06-15--15-34-41 INFO txtx::svm::deploy_program] [Recovery Instructions] - Creating program buffer account at pubkey 43VEwcbPnedKHyBeb9HtiRY23CXs3Poc26TQ9nvZkttX
+[2026-06-15--15-34-41 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:42552.
+[2026-06-15--15-34-41 INFO actix_web::middleware::logger] 127.0.0.1 "GET /config HTTP/1.1" 200 167 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000086
+[2026-06-15--15-34-41 INFO txtx::svm::deploy_program] Account Created - Program buffer account created
+[2026-06-15--15-34-45 INFO txtx::svm::deploy_program] Program Created - Program EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5 has been deployed
+[2026-06-15--15-34-46 INFO txtx::svm::deploy_program] Complete - Ephemeral authority account closed and leftover funds returned to payer
+[2026-06-15--15-34-53 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-34-53 INFO actix_server::accept] accept thread stopped
+[2026-06-15--15-34-53 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-34-53 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-34-53 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--15-34-53 INFO actix_server::worker] shutting down idle worker
