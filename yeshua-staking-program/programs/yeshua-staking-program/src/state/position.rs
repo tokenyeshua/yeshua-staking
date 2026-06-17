@@ -1,6 +1,5 @@
 use anchor_lang::prelude::*;
 
-// Se crea por cada posicion que abra el usuario
 #[account]
 #[derive(InitSpace)]
 pub struct StakePosition {
@@ -13,6 +12,7 @@ pub struct StakePosition {
     pub is_active: bool,
     pub last_claimed_at: i64,
     pub unstake_requested_at: i64,
+    pub index: u32,
 }
 
 impl StakePosition {

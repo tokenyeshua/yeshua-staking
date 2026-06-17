@@ -64,7 +64,6 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
 }
 
 #[derive(Accounts)]
-#[instruction(user_position_index: u32)]
 pub struct Withdraw<'info> {
     #[account(mut)]
     pub investor: Signer<'info>,
@@ -99,11 +98,18 @@ pub struct Withdraw<'info> {
     pub reward_vault: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
+        seeds = [b"user_position_counter", investor.key().as_ref()],
+        bump
+    )]
+    pub user_position_counter: Account<'info, UserPositionCounter>,
+
+    #[account(
         mut,
         has_one = investor,
-        seeds = [b"stake_position", investor.key().as_ref(), &user_position_index.to_le_bytes()],
+        seeds = [b"stake_position", investor.key().as_ref(), &stake_position.index.to_le_bytes()],
         bump,
-        close = investor
+        close = investor,
+        constraint = stake_position.index < user_position_counter.count
     )]
     pub stake_position: Account<'info, StakePosition>,
 

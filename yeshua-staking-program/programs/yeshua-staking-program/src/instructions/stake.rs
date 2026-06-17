@@ -13,6 +13,7 @@ pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
 
     //2. Init or increment user_position_counter
     let counter = &mut ctx.accounts.user_position_counter;
+    let current_index = counter.count;
     counter.count = counter.count.checked_add(1).ok_or(error!(ErrorCode::MathOverflow))?;
     //3. Create new position
     let clock = Clock::get()?;
@@ -30,6 +31,7 @@ pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
     stake_position.tier = tier_selected.id;
     stake_position.last_claimed_at = timestamp;
     stake_position.unstake_requested_at = 0;
+    stake_position.index = current_index;
 
     //4. Transfer tokens
     let transfer_accounts = TransferChecked {

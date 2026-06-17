@@ -529,12 +529,13 @@ describe("yeshua-staking-program", () => {
 
     // Call claim_rewards for position index 0
     const txClaim = await program.methods
-      .claimRewards(0)
+      .claimRewards()
       .accounts({
         investor: investorA.publicKey,
         investorTokenAccount: investorATokenAccount,
         stakingConfig: stakingConfigPda,
         rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPdaA,
         stakePosition: stakePositionPdaA1,
         yeshuaMint: yeshuaMint,
         tokenProgram: TOKEN_2022_PROGRAM_ID,
@@ -579,12 +580,18 @@ describe("yeshua-staking-program", () => {
     console.log("Esperando 2 segundos...");
     await new Promise(resolve => setTimeout(resolve, 2000));
 
+    const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
+      program.programId
+    );
+
     // Call unstake
     const txUnstake = await program.methods
-      .unstake(0)
+      .unstake()
       .accounts({
         investor: investorA.publicKey,
         stakingConfig: stakingConfigPda,
+        userPositionCounter: userPositionCounterPdaA,
         stakePosition: stakePositionPdaA1,
       })
       .signers([investorA])
@@ -617,15 +624,21 @@ describe("yeshua-staking-program", () => {
       program.programId
     );
 
+    const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
+      program.programId
+    );
+
     try {
       const txWithdraw = await program.methods
-        .withdraw(0)
+        .withdraw()
         .accounts({
           investor: investorA.publicKey,
           investorTokenAccount: investorATokenAccount,
           stakingConfig: stakingConfigPda,
           stakingVault: stakingVaultAddress,
           rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPdaA,
           stakePosition: stakePositionPdaA1,
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
