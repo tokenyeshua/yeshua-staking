@@ -1,0 +1,34 @@
+[2026-06-17--15-09-09 INFO actix_server::builder] starting 5 workers
+[2026-06-17--15-09-09 INFO actix_server::server] Tokio runtime found; starting in existing Tokio runtime
+[2026-06-17--15-09-09 INFO actix_server::server] starting service: "actix-web-service-127.0.0.1:18488", workers: 5, listening on: 127.0.0.1:18488
+[2026-06-17--15-09-10 INFO parity_ws] Listening for new connections on 127.0.0.1:8900.
+[2026-06-17--15-09-11 INFO txtx::svm::deploy_program] [Recovery Instructions] - An ephemeral authority account will be created and funded to write to the buffer account.
+[2026-06-17--15-09-11 INFO txtx::svm::deploy_program] [Recovery Instructions] - Please save the following information in case the deployment fails and the account needs to be recovered:
+[2026-06-17--15-09-11 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority public key: BJ4DzC7P23bPvyNJJJpu7nKLj2fqZsxDwotqMs7XMv9Z
+[2026-06-17--15-09-11 INFO txtx::svm::deploy_program] [Recovery Instructions] - Ephemeral authority secret key: [60, 66, 143, 8, 89, 120, 63, 57, 112, 90, 139, 146, 91, 12, 6, 144, 238, 52, 224, 98, 40, 192, 220, 124, 159, 76, 9, 158, 218, 206, 69, 181, 152, 243, 99, 103, 0, 173, 17, 156, 171, 125, 135, 119, 43, 230, 159, 239, 154, 249, 214, 238, 239, 41, 99, 105, 183, 192, 195, 151, 222, 197, 159, 164]
+[2026-06-17--15-09-11 INFO txtx::svm::deploy_program] Account Created - Ephemeral authority account created and funded to write to buffer
+[2026-06-17--15-09-11 INFO txtx::svm::deploy_program] [Recovery Instructions] - Creating program buffer account at pubkey Bp9kzVy9MZ2m8o14xFLYxTRAEpC9P893mARpZPoqhAEL
+[2026-06-17--15-09-11 INFO txtx::svm::deploy_program] Account Created - Program buffer account created
+[2026-06-17--15-09-15 INFO txtx::svm::deploy_program] Buffer Ready - Writing to buffer account is complete
+[2026-06-17--15-09-15 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:58180.
+[2026-06-17--15-09-16 INFO txtx::svm::deploy_program] Program Created - Program EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5 has been deployed
+[2026-06-17--15-09-16 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:58194.
+[2026-06-17--15-09-17 INFO txtx::svm::deploy_program] Complete - Ephemeral authority account closed and leftover funds returned to payer
+[2026-06-17--15-09-21 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:33512.
+[2026-06-17--15-09-23 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:33518.
+[2026-06-17--15-22-49 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:55322.
+[2026-06-17--15-22-50 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:55336.
+[2026-06-17--15-22-50 ERROR litesvm] Payer account 6toFeA67hL8Z5uzaU6htVNon591mf3K35Wq5wXvdxv7H not found.
+[2026-06-17--15-22-50 ERROR litesvm] Payer account 6toFeA67hL8Z5uzaU6htVNon591mf3K35Wq5wXvdxv7H not found.
+[2026-06-17--15-23-09 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:46252.
+[2026-06-17--15-23-09 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:46256.
+[2026-06-17--15-25-02 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:44162.
+[2026-06-17--15-25-03 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:44166.
+[2026-06-17--15-25-04 ERROR litesvm] Payer account TWYPJESiEpvqc7T8QZwPYRV3udgRvftax81hSiaU8Nc not found.
+[2026-06-17--15-25-04 ERROR litesvm] Payer account TWYPJESiEpvqc7T8QZwPYRV3udgRvftax81hSiaU8Nc not found.
+[2026-06-17--15-33-42 INFO actix_server::worker] shutting down idle worker
+[2026-06-17--15-33-42 INFO actix_server::worker] shutting down idle worker
+[2026-06-17--15-33-42 INFO actix_server::accept] accept thread stopped
+[2026-06-17--15-33-42 INFO actix_server::worker] shutting down idle worker
+[2026-06-17--15-33-42 INFO actix_server::worker] shutting down idle worker
+[2026-06-17--15-33-42 INFO actix_server::worker] shutting down idle worker

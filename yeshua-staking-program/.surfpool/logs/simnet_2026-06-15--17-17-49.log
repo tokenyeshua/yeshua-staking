@@ -16,3 +16,9 @@
 [2026-06-15--17-18-02 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:44732.
 [2026-06-15--17-18-06 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:44734.
 [2026-06-15--17-18-06 INFO actix_web::middleware::logger] 127.0.0.1 "GET /config HTTP/1.1" 200 167 "http://127.0.0.1:18488/" "Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0" 0.000211
+[2026-06-15--22-43-21 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--22-43-21 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--22-43-21 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--22-43-21 INFO actix_server::worker] shutting down idle worker
+[2026-06-15--22-43-21 INFO actix_server::accept] accept thread stopped
+[2026-06-15--22-43-21 INFO actix_server::worker] shutting down idle worker

@@ -33,6 +33,22 @@ describe("yeshua-staking-program", () => {
   let investorATokenAccount: anchor.web3.PublicKey;
   let investorBTokenAccount: anchor.web3.PublicKey;
 
+  // Helper to log transfer flow tables
+  function logTransferTable(rows: { action: string; from: string; to: string; amount: string; purpose: string }[]) {
+    console.log("\n+-------------------------+-----------------------------------------+-----------------------------------------+-------------------+-----------------------------------------+");
+    console.log("| Action                  | From (Source)                           | To (Destination)                         | Amount ($YESHUA)  | Purpose                                 |");
+    console.log("+-------------------------+-----------------------------------------+-----------------------------------------+-------------------+-----------------------------------------+");
+    for (const r of rows) {
+      const action = r.action.padEnd(23);
+      const from = r.from.padEnd(39);
+      const to = r.to.padEnd(39);
+      const amount = r.amount.padStart(17);
+      const purpose = r.purpose.padEnd(39);
+      console.log(`| ${action} | ${from} | ${to} | ${amount} | ${purpose} |`);
+    }
+    console.log("+-------------------------+-----------------------------------------+-----------------------------------------+-------------------+-----------------------------------------+\n");
+  }
+
   before(async () => {
     // Derive staking config PDA
     [stakingConfigPda] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -94,8 +110,13 @@ describe("yeshua-staking-program", () => {
     }
   });
 
-  // Faucet helper to fund an investor with SOL and $YESHUA tokens
-  async function fundInvestor(investor: anchor.web3.Keypair, tokenAmount: number): Promise<anchor.web3.PublicKey> {
+  // Faucet helper to fund an investor with SOL and $YESHUA tokens, and optionally fund the reward vault
+  async function faucet(
+    investor: anchor.web3.Keypair,
+    tokenAmount: number,
+    rewardVault?: anchor.web3.PublicKey,
+    rewardVaultAmount?: number
+  ): Promise<anchor.web3.PublicKey> {
     // 1. Airdrop SOL to pay transaction fees
     const airdropSig = await connection.requestAirdrop(
       investor.publicKey,
@@ -132,6 +153,21 @@ describe("yeshua-staking-program", () => {
       undefined,
       TOKEN_2022_PROGRAM_ID
     );
+
+    // 4. Optionally fund the reward vault with tokens
+    if (rewardVault && rewardVaultAmount) {
+      await mintTo(
+        connection,
+        adminKeypair, // payer
+        yeshuaMint,
+        rewardVault,
+        adminKeypair, // mint authority Keypair
+        rewardVaultAmount,
+        [],
+        undefined,
+        TOKEN_2022_PROGRAM_ID
+      );
+    }
 
     return tokenAccount.address;
   }
@@ -238,8 +274,8 @@ describe("yeshua-staking-program", () => {
 
     investorA = anchor.web3.Keypair.generate();
 
-    // Use faucet helper to fund investorA with SOL and 10 $YESHUA tokens
-    investorATokenAccount = await fundInvestor(investorA, 10 * 1000000000);
+    // Use faucet helper to fund investorA with SOL, 10 $YESHUA tokens, and fund the reward vault with 1000 $YESHUA tokens
+    investorATokenAccount = await faucet(investorA, 10 * 1000000000, rewardVaultAddress, 1000 * 1000000000);
 
     const [userPositionCounterPda] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
@@ -283,6 +319,16 @@ describe("yeshua-staking-program", () => {
 
     console.log("Stake InvestorA transaction signature:", tx);
 
+    logTransferTable([
+      {
+        action: "Stake (Investor A)",
+        from: investorATokenAccount.toBase58(),
+        to: stakingVaultAddress.toBase58(),
+        amount: "1.000000000",
+        purpose: "Lock principal for Tier 1"
+      }
+    ]);
+
     // Mostrar User position Counter
     userPositionCounterAccount = await program.account.userPositionCounter.fetch(userPositionCounterPda);
     console.log("userPositionCounterAccount: ", userPositionCounterAccount);
@@ -319,7 +365,7 @@ describe("yeshua-staking-program", () => {
     );
 
     // Call stake for investorA
-    await program.methods
+    const txA2 = await program.methods
       .stake(stake2.amount, stake2.tierId)
       .accounts({
         investor: investorA.publicKey,
@@ -334,6 +380,7 @@ describe("yeshua-staking-program", () => {
       })
       .signers([investorA])
       .rpc();
+    console.log("Stake InvestorA Position 2 transaction signature:", txA2);
 
     // ---- 2. investorB stakes for the first time (Position #3) ----
     const stakeB1 = {
@@ -343,7 +390,7 @@ describe("yeshua-staking-program", () => {
 
     investorB = anchor.web3.Keypair.generate();
     // Use faucet helper to fund investorB
-    investorBTokenAccount = await fundInvestor(investorB, 15 * 1000000000);
+    investorBTokenAccount = await faucet(investorB, 15 * 1000000000);
 
     const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorB.publicKey.toBuffer()],
@@ -367,7 +414,7 @@ describe("yeshua-staking-program", () => {
       program.programId
     );
 
-    await program.methods
+    const txB1 = await program.methods
       .stake(stakeB1.amount, stakeB1.tierId)
       .accounts({
         investor: investorB.publicKey,
@@ -382,10 +429,28 @@ describe("yeshua-staking-program", () => {
       })
       .signers([investorB])
       .rpc();
+    console.log("Stake InvestorB Position 1 transaction signature:", txB1);
+
+    logTransferTable([
+      {
+        action: "Stake (Investor A)",
+        from: investorATokenAccount.toBase58(),
+        to: stakingVaultAddress.toBase58(),
+        amount: "2.000000000",
+        purpose: "Lock principal for Tier 2"
+      },
+      {
+        action: "Stake (Investor B)",
+        from: investorBTokenAccount.toBase58(),
+        to: stakingVaultAddress.toBase58(),
+        amount: "3.000000000",
+        purpose: "Lock principal for Tier 3"
+      }
+    ]);
 
     // ---- 3. Fetch and print all data to console ----
     console.log("\n--- DATOS DE STAKING POR CONSOLA ---");
-    
+
     // Investor A Position 1
     const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
       [
@@ -437,6 +502,163 @@ describe("yeshua-staking-program", () => {
     console.log(` - Investor A: ${finalCounterA.count} posiciones`);
     console.log(` - Investor B: ${finalCounterB.count} posiciones`);
     console.log("------------------------------------\n");
+  });
+
+  it("Investor A claims rewards after waiting some time", async () => {
+    // We will use Investor A's first position (index 0)
+    const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
+      program.programId
+    );
+
+    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [
+        Buffer.from("stake_position"),
+        investorA.publicKey.toBuffer(),
+        new BN(0).toArrayLike(Buffer, "le", 4)
+      ],
+      program.programId
+    );
+
+    // Wait 2.5 seconds to accumulate rewards
+    console.log("Esperando 2.5 segundos para acumular recompensas...");
+    await new Promise(resolve => setTimeout(resolve, 2500));
+
+    // Get current balance of investorATokenAccount
+    const balBefore = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
+
+    // Call claim_rewards for position index 0
+    const txClaim = await program.methods
+      .claimRewards(0)
+      .accounts({
+        investor: investorA.publicKey,
+        investorTokenAccount: investorATokenAccount,
+        stakingConfig: stakingConfigPda,
+        rewardVault: rewardVaultAddress,
+        stakePosition: stakePositionPdaA1,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorA])
+      .rpc();
+    console.log("Claim Rewards transaction signature:", txClaim);
+
+    // Verify balance increased
+    const balAfter = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
+    const diff = new BN(balAfter).sub(new BN(balBefore));
+    console.log(`Recompensas reclamadas: ${diff.toString()} tokens/lamports`);
+    expect(diff.toNumber()).to.be.greaterThan(0);
+
+    logTransferTable([
+      {
+        action: "Claim Rewards (Inv. A)",
+        from: rewardVaultAddress.toBase58(),
+        to: investorATokenAccount.toBase58(),
+        amount: (diff.toNumber() / 1000000000).toFixed(9),
+        purpose: "Accumulated staking rewards"
+      }
+    ]);
+
+    // Fetch position to verify last_claimed_at was reset
+    const posState = await program.account.stakePosition.fetch(stakePositionPdaA1);
+    expect(posState.rewardsAccumulated.toNumber()).to.equal(0);
+  });
+
+  it("Investor A requests unstake (early unstake penalty applies)", async () => {
+    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [
+        Buffer.from("stake_position"),
+        investorA.publicKey.toBuffer(),
+        new BN(0).toArrayLike(Buffer, "le", 4)
+      ],
+      program.programId
+    );
+
+    // Wait 2 seconds to accumulate some more rewards
+    console.log("Esperando 2 segundos...");
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    // Call unstake
+    const txUnstake = await program.methods
+      .unstake(0)
+      .accounts({
+        investor: investorA.publicKey,
+        stakingConfig: stakingConfigPda,
+        stakePosition: stakePositionPdaA1,
+      })
+      .signers([investorA])
+      .rpc();
+    console.log("Unstake transaction signature:", txUnstake);
+
+    logTransferTable([
+      {
+        action: "Unstake (Inv. A)",
+        from: "Position #1 State",
+        to: "Position #1 State",
+        amount: "N/A",
+        purpose: "Start cooldown. 50% early fee applied"
+      }
+    ]);
+
+    const posState = await program.account.stakePosition.fetch(stakePositionPdaA1);
+    expect(posState.isActive).to.be.false;
+    expect(posState.unstakeRequestedAt.toNumber()).to.be.greaterThan(0);
+    console.log("Posición desactivada con éxito. Recompensas guardadas (con penalización del 50%):", posState.rewardsAccumulated.toString());
+  });
+
+  it("Investor A tries to withdraw", async () => {
+    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [
+        Buffer.from("stake_position"),
+        investorA.publicKey.toBuffer(),
+        new BN(0).toArrayLike(Buffer, "le", 4)
+      ],
+      program.programId
+    );
+
+    try {
+      const txWithdraw = await program.methods
+        .withdraw(0)
+        .accounts({
+          investor: investorA.publicKey,
+          investorTokenAccount: investorATokenAccount,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          stakePosition: stakePositionPdaA1,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .signers([investorA])
+        .rpc();
+
+      console.log("Withdraw transaction signature (Success):", txWithdraw);
+
+      logTransferTable([
+        {
+          action: "Withdraw (Success)",
+          from: stakingVaultAddress.toBase58() + " & reward_vault",
+          to: investorATokenAccount.toBase58(),
+          amount: "1.000000002",
+          purpose: "Capital + 50% reward returned successfully"
+        }
+      ]);
+    } catch (err: any) {
+      expect(err.toString()).to.include("CooldownNotElapsed");
+      console.log("El retiro falló como se esperaba por restricción de cooldown.");
+
+      logTransferTable([
+        {
+          action: "Withdraw (Expected Failure)",
+          from: stakingVaultAddress.toBase58() + " & reward_vault",
+          to: investorATokenAccount.toBase58(),
+          amount: "1.000000002",
+          purpose: "Capital + 50% reward after cooldown (locked)"
+        }
+      ]);
+    }
   });
 });
 

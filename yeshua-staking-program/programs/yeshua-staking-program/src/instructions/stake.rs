@@ -4,7 +4,7 @@ use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_2022::Token2022,
-    token_interface::{self, Mint, TokenAccount, TransferChecked, transfer_checked},
+    token_interface::{self, Mint, TokenAccount, TransferChecked},
 };
 
 pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
@@ -28,6 +28,8 @@ pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
         .ok_or(error!(ErrorCode::MathOverflow))?;
     stake_position.rewards_accumulated = 0;
     stake_position.tier = tier_selected.id;
+    stake_position.last_claimed_at = timestamp;
+    stake_position.unstake_requested_at = 0;
 
     //4. Transfer tokens
     let transfer_accounts = TransferChecked {
