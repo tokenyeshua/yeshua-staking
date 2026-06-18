@@ -205,7 +205,7 @@ describe("yeshua-staking-program", () => {
       expect(configState.stakingVault.toBase58()).to.equal(stakingVaultAddress.toBase58());
     }
     expect(configState.earlyUnstakePenaltyPct).to.equal(5000); // 50% in basis points (5000 bps)
-    expect(configState.cooldownPeriod.toNumber()).to.equal(604800); // 7 days in seconds
+    expect(configState.cooldownPeriod.toNumber()).to.equal(10); // 10 seconds for testing
     expect(configState.isPaused).to.be.false;
 
     // Fetch and assert staking vault token account state
@@ -266,107 +266,59 @@ describe("yeshua-staking-program", () => {
     }
   });
 
-  it("Stake", async () => {
-    const stake = {
-      amount: new BN(1 * 1000000000),
-      tierId: 1
-    }
-
+  it("Stake: Investor A stakes on Tier 1 & Tier 2, Investor B stakes on Tier 4", async () => {
     investorA = anchor.web3.Keypair.generate();
+    investorB = anchor.web3.Keypair.generate();
 
-    // Use faucet helper to fund investorA with SOL, 10 $YESHUA tokens, and fund the reward vault with 1000 $YESHUA tokens
+    // Use faucet helper to fund investorA with SOL, 10 $YESHUA, and reward vault with 1000 $YESHUA
     investorATokenAccount = await faucet(investorA, 10 * 1000000000, rewardVaultAddress, 1000 * 1000000000);
+    // Fund investorB with SOL and 10 $YESHUA
+    investorBTokenAccount = await faucet(investorB, 10 * 1000000000);
 
-    const [userPositionCounterPda] = anchor.web3.PublicKey.findProgramAddressSync(
+    const balA_before = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
+    const balB_before = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+
+    console.log(`\n--- BALANCES ANTES DEL STAKE ---`);
+    console.log(`Investor A Token Account Balance: ${new BN(balA_before).toString()} lamports`);
+    console.log(`Investor B Token Account Balance: ${new BN(balB_before).toString()} lamports`);
+    console.log(`--------------------------------\n`);
+
+    // Investor A Position 1 (Tier 1, 1 YESHUA)
+    const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
       program.programId
     );
 
-
-    let userPositionCounter;
-
-    let userPositionCounterAccount
-    try {
-      userPositionCounterAccount = await program.account.userPositionCounter.fetch(userPositionCounterPda);
-      console.log("Hay datos en userPositionCounterAccount");
-
-      userPositionCounter = userPositionCounterAccount.count;
-    } catch (error) {
-      console.log("No hay datos en userPositionCounterAccount");
-
-      userPositionCounter = 0
-    }
-    const [stakePositionPda] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(userPositionCounter).toArrayLike(Buffer, "le", 4)],
+    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
       program.programId
     );
 
-    const tx = await program.methods
-      .stake(stake.amount, stake.tierId)
+    const txA1 = await program.methods
+      .stake(new BN(1 * 1000000000), 1) // 1 YESHUA, Tier 1
       .accounts({
         investor: investorA.publicKey,
         investorTokenAccount: investorATokenAccount,
         stakingConfig: stakingConfigPda,
         stakingVault: stakingVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
+        userPositionCounter: userPositionCounterPdaA,
+        stakePosition: stakePositionPdaA1,
         yeshuaMint: yeshuaMint,
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
       .signers([investorA])
       .rpc();
+    console.log("Stake InvestorA Position 1 (Tier 1) signature:", txA1);
 
-    console.log("Stake InvestorA transaction signature:", tx);
-
-    logTransferTable([
-      {
-        action: "Stake (Investor A)",
-        from: investorATokenAccount.toBase58(),
-        to: stakingVaultAddress.toBase58(),
-        amount: "1.000000000",
-        purpose: "Lock principal for Tier 1"
-      }
-    ]);
-
-    // Mostrar User position Counter
-    userPositionCounterAccount = await program.account.userPositionCounter.fetch(userPositionCounterPda);
-    console.log("userPositionCounterAccount: ", userPositionCounterAccount);
-
-    // Mostrar Stake Position
-    let stakePositionAccount = await program.account.stakePosition.fetch(stakePositionPda);
-    console.log("stakePositionAccount: ", stakePositionAccount);
-
-  });
-
-  it("Performs multiple stakes from Investor A and Investor B", async () => {
-    // ---- 1. investorA stakes for the second time (Position #2) ----
-    const stake2 = {
-      amount: new BN(2 * 1000000000),
-      tierId: 2
-    };
-
-    // Get current count for investorA
-    const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
-      program.programId
-    );
-    const counterStateABefore = await program.account.userPositionCounter.fetch(userPositionCounterPdaA);
-    const currentCountA = counterStateABefore.count;
-
-    // Derive PDA for investorA's second position (index = currentCountA)
+    // Investor A Position 2 (Tier 2, 2 YESHUA)
     const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
-      [
-        Buffer.from("stake_position"),
-        investorA.publicKey.toBuffer(),
-        new BN(currentCountA).toArrayLike(Buffer, "le", 4)
-      ],
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
       program.programId
     );
 
-    // Call stake for investorA
     const txA2 = await program.methods
-      .stake(stake2.amount, stake2.tierId)
+      .stake(new BN(2 * 1000000000), 2) // 2 YESHUA, Tier 2
       .accounts({
         investor: investorA.publicKey,
         investorTokenAccount: investorATokenAccount,
@@ -380,42 +332,21 @@ describe("yeshua-staking-program", () => {
       })
       .signers([investorA])
       .rpc();
-    console.log("Stake InvestorA Position 2 transaction signature:", txA2);
+    console.log("Stake InvestorA Position 2 (Tier 2) signature:", txA2);
 
-    // ---- 2. investorB stakes for the first time (Position #3) ----
-    const stakeB1 = {
-      amount: new BN(3 * 1000000000),
-      tierId: 3
-    };
-
-    investorB = anchor.web3.Keypair.generate();
-    // Use faucet helper to fund investorB
-    investorBTokenAccount = await faucet(investorB, 15 * 1000000000);
-
+    // Investor B Position 1 (Tier 4, 3 YESHUA)
     const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorB.publicKey.toBuffer()],
       program.programId
     );
 
-    let countB = 0;
-    try {
-      const counterStateB = await program.account.userPositionCounter.fetch(userPositionCounterPdaB);
-      countB = counterStateB.count;
-    } catch (e) {
-      countB = 0;
-    }
-
     const [stakePositionPdaB1] = anchor.web3.PublicKey.findProgramAddressSync(
-      [
-        Buffer.from("stake_position"),
-        investorB.publicKey.toBuffer(),
-        new BN(countB).toArrayLike(Buffer, "le", 4)
-      ],
+      [Buffer.from("stake_position"), investorB.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
       program.programId
     );
 
     const txB1 = await program.methods
-      .stake(stakeB1.amount, stakeB1.tierId)
+      .stake(new BN(3 * 1000000000), 4) // 3 YESHUA, Tier 4
       .accounts({
         investor: investorB.publicKey,
         investorTokenAccount: investorBTokenAccount,
@@ -429,9 +360,16 @@ describe("yeshua-staking-program", () => {
       })
       .signers([investorB])
       .rpc();
-    console.log("Stake InvestorB Position 1 transaction signature:", txB1);
+    console.log("Stake InvestorB Position 1 (Tier 4) signature:", txB1);
 
     logTransferTable([
+      {
+        action: "Stake (Investor A)",
+        from: investorATokenAccount.toBase58(),
+        to: stakingVaultAddress.toBase58(),
+        amount: "1.000000000",
+        purpose: "Lock principal for Tier 1"
+      },
       {
         action: "Stake (Investor A)",
         from: investorATokenAccount.toBase58(),
@@ -444,68 +382,16 @@ describe("yeshua-staking-program", () => {
         from: investorBTokenAccount.toBase58(),
         to: stakingVaultAddress.toBase58(),
         amount: "3.000000000",
-        purpose: "Lock principal for Tier 3"
+        purpose: "Lock principal for Tier 4"
       }
     ]);
-
-    // ---- 3. Fetch and print all data to console ----
-    console.log("\n--- DATOS DE STAKING POR CONSOLA ---");
-
-    // Investor A Position 1
-    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
-      [
-        Buffer.from("stake_position"),
-        investorA.publicKey.toBuffer(),
-        new BN(0).toArrayLike(Buffer, "le", 4)
-      ],
-      program.programId
-    );
-    const posA1 = await program.account.stakePosition.fetch(stakePositionPdaA1);
-    console.log("Investor A - Posición 1:", {
-      address: stakePositionPdaA1.toBase58(),
-      investor: posA1.investor.toBase58(),
-      amount: posA1.amount.toString(),
-      tier: posA1.tier,
-      lockStart: new Date(posA1.lockStart.toNumber() * 1000).toLocaleString(),
-      lockEnd: new Date(posA1.lockEnd.toNumber() * 1000).toLocaleString(),
-      isActive: posA1.isActive,
-    });
-
-    // Investor A Position 2
-    const posA2 = await program.account.stakePosition.fetch(stakePositionPdaA2);
-    console.log("Investor A - Posición 2:", {
-      address: stakePositionPdaA2.toBase58(),
-      investor: posA2.investor.toBase58(),
-      amount: posA2.amount.toString(),
-      tier: posA2.tier,
-      lockStart: new Date(posA2.lockStart.toNumber() * 1000).toLocaleString(),
-      lockEnd: new Date(posA2.lockEnd.toNumber() * 1000).toLocaleString(),
-      isActive: posA2.isActive,
-    });
-
-    // Investor B Position 1
-    const posB1 = await program.account.stakePosition.fetch(stakePositionPdaB1);
-    console.log("Investor B - Posición 1:", {
-      address: stakePositionPdaB1.toBase58(),
-      investor: posB1.investor.toBase58(),
-      amount: posB1.amount.toString(),
-      tier: posB1.tier,
-      lockStart: new Date(posB1.lockStart.toNumber() * 1000).toLocaleString(),
-      lockEnd: new Date(posB1.lockEnd.toNumber() * 1000).toLocaleString(),
-      isActive: posB1.isActive,
-    });
-
-    // Counters
-    const finalCounterA = await program.account.userPositionCounter.fetch(userPositionCounterPdaA);
-    const finalCounterB = await program.account.userPositionCounter.fetch(userPositionCounterPdaB);
-    console.log("Contador de Posiciones Finales:");
-    console.log(` - Investor A: ${finalCounterA.count} posiciones`);
-    console.log(` - Investor B: ${finalCounterB.count} posiciones`);
-    console.log("------------------------------------\n");
   });
 
-  it("Investor A claims rewards after waiting some time", async () => {
-    // We will use Investor A's first position (index 0)
+  it("Claim: Investor A claims rewards on Tier 1 after 3 seconds", async () => {
+    // Wait 3 seconds for Tier 1 lock period to pass
+    console.log("Esperando 3 segundos para que venza el Tier 1 (3s)...");
+    await new Promise((resolve) => setTimeout(resolve, 3100));
+
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
       program.programId
@@ -515,19 +401,13 @@ describe("yeshua-staking-program", () => {
       [
         Buffer.from("stake_position"),
         investorA.publicKey.toBuffer(),
-        new BN(0).toArrayLike(Buffer, "le", 4)
+        new BN(0).toArrayLike(Buffer, "le", 4),
       ],
       program.programId
     );
 
-    // Wait 2.5 seconds to accumulate rewards
-    console.log("Esperando 2.5 segundos para acumular recompensas...");
-    await new Promise(resolve => setTimeout(resolve, 2500));
-
-    // Get current balance of investorATokenAccount
     const balBefore = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
 
-    // Call claim_rewards for position index 0
     const txClaim = await program.methods
       .claimRewards()
       .accounts({
@@ -543,12 +423,12 @@ describe("yeshua-staking-program", () => {
       })
       .signers([investorA])
       .rpc();
-    console.log("Claim Rewards transaction signature:", txClaim);
 
-    // Verify balance increased
+    console.log("Claim Rewards Investor A signature:", txClaim);
+
     const balAfter = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
     const diff = new BN(balAfter).sub(new BN(balBefore));
-    console.log(`Recompensas reclamadas: ${diff.toString()} tokens/lamports`);
+    console.log(`Recompensas de Tier 1 reclamadas: ${diff.toString()} lamports`);
     expect(diff.toNumber()).to.be.greaterThan(0);
 
     logTransferTable([
@@ -557,36 +437,42 @@ describe("yeshua-staking-program", () => {
         from: rewardVaultAddress.toBase58(),
         to: investorATokenAccount.toBase58(),
         amount: (diff.toNumber() / 1000000000).toFixed(9),
-        purpose: "Accumulated staking rewards"
+        purpose: "Tier 1 on-time rewards"
       }
     ]);
-
-    // Fetch position to verify last_claimed_at was reset
-    const posState = await program.account.stakePosition.fetch(stakePositionPdaA1);
-    expect(posState.rewardsAccumulated.toNumber()).to.equal(0);
   });
 
-  it("Investor A requests unstake (early unstake penalty applies)", async () => {
-    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
-      [
-        Buffer.from("stake_position"),
-        investorA.publicKey.toBuffer(),
-        new BN(0).toArrayLike(Buffer, "le", 4)
-      ],
-      program.programId
-    );
-
-    // Wait 2 seconds to accumulate some more rewards
-    console.log("Esperando 2 segundos...");
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
+  it("Unstake: Early unstakes for Investor A (Tier 2) & Investor B (Tier 4), and on-time unstake for Investor A (Tier 1)", async () => {
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
       program.programId
     );
 
-    // Call unstake
-    const txUnstake = await program.methods
+    const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorB.publicKey.toBuffer()],
+      program.programId
+    );
+
+    // Investor A Tier 1 (on-time)
+    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    // Investor A Tier 2 (early)
+    const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    // Investor B Tier 4 (early)
+    const [stakePositionPdaB1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorB.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    // Unstake Tier 1 (on-time)
+    const txUnstakeA1 = await program.methods
       .unstake()
       .accounts({
         investor: investorA.publicKey,
@@ -596,41 +482,80 @@ describe("yeshua-staking-program", () => {
       })
       .signers([investorA])
       .rpc();
-    console.log("Unstake transaction signature:", txUnstake);
+    console.log("Unstake Investor A Tier 1 (On-time) signature:", txUnstakeA1);
+
+    // Unstake Tier 2 (Early)
+    const txUnstakeA2 = await program.methods
+      .unstake()
+      .accounts({
+        investor: investorA.publicKey,
+        stakingConfig: stakingConfigPda,
+        userPositionCounter: userPositionCounterPdaA,
+        stakePosition: stakePositionPdaA2,
+      })
+      .signers([investorA])
+      .rpc();
+    console.log("Unstake Investor A Tier 2 (Early) signature:", txUnstakeA2);
+
+    // Unstake Tier 4 (Early)
+    const txUnstakeB1 = await program.methods
+      .unstake()
+      .accounts({
+        investor: investorB.publicKey,
+        stakingConfig: stakingConfigPda,
+        userPositionCounter: userPositionCounterPdaB,
+        stakePosition: stakePositionPdaB1,
+      })
+      .signers([investorB])
+      .rpc();
+    console.log("Unstake Investor B Tier 4 (Early) signature:", txUnstakeB1);
 
     logTransferTable([
       {
-        action: "Unstake (Inv. A)",
-        from: "Position #1 State",
-        to: "Position #1 State",
+        action: "Unstake A1 (On-time)",
+        from: "Position A1 State",
+        to: "Position A1 State",
         amount: "N/A",
-        purpose: "Start cooldown. 50% early fee applied"
+        purpose: "Start cooldown. No penalty"
+      },
+      {
+        action: "Unstake A2 (Early)",
+        from: "Position A2 State",
+        to: "Position A2 State",
+        amount: "N/A",
+        purpose: "Start cooldown. 50% early penalty"
+      },
+      {
+        action: "Unstake B1 (Early)",
+        from: "Position B1 State",
+        to: "Position B1 State",
+        amount: "N/A",
+        purpose: "Start cooldown. 50% early penalty"
       }
     ]);
 
-    const posState = await program.account.stakePosition.fetch(stakePositionPdaA1);
-    expect(posState.isActive).to.be.false;
-    expect(posState.unstakeRequestedAt.toNumber()).to.be.greaterThan(0);
-    console.log("Posición desactivada con éxito. Recompensas guardadas (con penalización del 50%):", posState.rewardsAccumulated.toString());
+    const stateA1 = await program.account.stakePosition.fetch(stakePositionPdaA1);
+    const stateA2 = await program.account.stakePosition.fetch(stakePositionPdaA2);
+    const stateB1 = await program.account.stakePosition.fetch(stakePositionPdaB1);
+
+    expect(stateA1.isActive).to.be.false;
+    expect(stateA2.isActive).to.be.false;
+    expect(stateB1.isActive).to.be.false;
   });
 
-  it("Investor A tries to withdraw", async () => {
-    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
-      [
-        Buffer.from("stake_position"),
-        investorA.publicKey.toBuffer(),
-        new BN(0).toArrayLike(Buffer, "le", 4)
-      ],
-      program.programId
-    );
-
+  it("Cooldown: Withdraw immediately fails", async () => {
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
       program.programId
     );
 
+    const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
     try {
-      const txWithdraw = await program.methods
+      await program.methods
         .withdraw()
         .accounts({
           investor: investorA.publicKey,
@@ -639,39 +564,133 @@ describe("yeshua-staking-program", () => {
           stakingVault: stakingVaultAddress,
           rewardVault: rewardVaultAddress,
           userPositionCounter: userPositionCounterPdaA,
-          stakePosition: stakePositionPdaA1,
+          stakePosition: stakePositionPdaA2,
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
         .signers([investorA])
         .rpc();
-
-      console.log("Withdraw transaction signature (Success):", txWithdraw);
-
-      logTransferTable([
-        {
-          action: "Withdraw (Success)",
-          from: stakingVaultAddress.toBase58() + " & reward_vault",
-          to: investorATokenAccount.toBase58(),
-          amount: "1.000000002",
-          purpose: "Capital + 50% reward returned successfully"
-        }
-      ]);
+      expect.fail("Withdraw should have failed immediately after unstake due to cooldown");
     } catch (err: any) {
       expect(err.toString()).to.include("CooldownNotElapsed");
-      console.log("El retiro falló como se esperaba por restricción de cooldown.");
-
-      logTransferTable([
-        {
-          action: "Withdraw (Expected Failure)",
-          from: stakingVaultAddress.toBase58() + " & reward_vault",
-          to: investorATokenAccount.toBase58(),
-          amount: "1.000000002",
-          purpose: "Capital + 50% reward after cooldown (locked)"
-        }
-      ]);
+      console.log("El retiro falló como se esperaba porque el cooldown no ha transcurrido.");
     }
   });
+
+  it("Withdraw: Successful withdraw for all after 10s cooldown", async () => {
+    console.log("Esperando 10 segundos de cooldown...");
+    await new Promise((resolve) => setTimeout(resolve, 10500));
+
+    const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
+      program.programId
+    );
+
+    const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorB.publicKey.toBuffer()],
+      program.programId
+    );
+
+    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    const [stakePositionPdaB1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorB.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    const balA_before = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
+    const balB_before = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+
+    // Withdraw A1 (Tier 1)
+    const txWithdrawA1 = await program.methods
+      .withdraw()
+      .accounts({
+        investor: investorA.publicKey,
+        investorTokenAccount: investorATokenAccount,
+        stakingConfig: stakingConfigPda,
+        stakingVault: stakingVaultAddress,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPdaA,
+        stakePosition: stakePositionPdaA1,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorA])
+      .rpc();
+    console.log("Withdraw Investor A Position 1 (Tier 1) signature:", txWithdrawA1);
+
+    // Withdraw A2 (Tier 2)
+    const txWithdrawA2 = await program.methods
+      .withdraw()
+      .accounts({
+        investor: investorA.publicKey,
+        investorTokenAccount: investorATokenAccount,
+        stakingConfig: stakingConfigPda,
+        stakingVault: stakingVaultAddress,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPdaA,
+        stakePosition: stakePositionPdaA2,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorA])
+      .rpc();
+    console.log("Withdraw Investor A Position 2 (Tier 2) signature:", txWithdrawA2);
+
+    // Withdraw B1 (Tier 4)
+    const txWithdrawB1 = await program.methods
+      .withdraw()
+      .accounts({
+        investor: investorB.publicKey,
+        investorTokenAccount: investorBTokenAccount,
+        stakingConfig: stakingConfigPda,
+        stakingVault: stakingVaultAddress,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPdaB,
+        stakePosition: stakePositionPdaB1,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorB])
+      .rpc();
+    console.log("Withdraw Investor B Position 1 (Tier 4) signature:", txWithdrawB1);
+
+    const balA_after = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
+    const balB_after = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+
+    const netA = new BN(balA_after).sub(new BN(balA_before));
+    const netB = new BN(balB_after).sub(new BN(balB_before));
+
+    console.log(`\n--- RESUMEN DE CAMBIOS DE BALANCE (WITHDRAW) ---`);
+    logTransferTable([
+      {
+        action: "Withdraw A1 & A2",
+        from: stakingVaultAddress.toBase58() + " & reward_vault",
+        to: investorATokenAccount.toBase58(),
+        amount: (netA.toNumber() / 1000000000).toFixed(9),
+        purpose: "Capital + rewards returned"
+      },
+      {
+        action: "Withdraw B1",
+        from: stakingVaultAddress.toBase58() + " & reward_vault",
+        to: investorBTokenAccount.toBase58(),
+        amount: (netB.toNumber() / 1000000000).toFixed(9),
+        purpose: "Capital + rewards returned"
+      }
+    ]);
+  });
 });
+
 

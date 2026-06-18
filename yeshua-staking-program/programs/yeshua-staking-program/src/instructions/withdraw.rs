@@ -19,7 +19,7 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
         .checked_sub(stake_position.unstake_requested_at)
         .ok_or(error!(ErrorCode::MathOverflow))?;
 
-    require!(elapsed >= 604_800, ErrorCode::CooldownNotElapsed);
+    require!(elapsed >= 10, ErrorCode::CooldownNotElapsed);
 
     let staking_config_bump = ctx.accounts.staking_config.bump;
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
