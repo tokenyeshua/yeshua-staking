@@ -328,7 +328,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     // Attempting to initialize again should fail
     try {
       const dummyAdmin = anchor.web3.Keypair.generate();
-      await program.methods
+      const tx = await program.methods
         .initConfig()
         .accounts({
           admin: dummyAdmin.publicKey,
@@ -341,8 +341,13 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .signers([dummyAdmin])
         .rpc();
+      console.log("Unexpected successful initialization transaction signature:", tx);
       expect.fail("Initialization should have failed on second attempt");
     } catch (err: any) {
+      const txSig = err.signature || err.txid;
+      if (txSig) {
+        console.log("Failed initialization transaction signature:", txSig);
+      }
       // The transaction must fail because stakingConfig is already initialized
       expect(err).to.exist;
     }
@@ -688,7 +693,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     );
 
     try {
-      await program.methods
+      const tx = await program.methods
         .withdraw()
         .accounts({
           investor: investorA.publicKey,
@@ -704,8 +709,13 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .signers([investorA])
         .rpc();
+      console.log("Unexpected successful withdraw transaction signature:", tx);
       expect.fail("Withdraw should have failed immediately after unstake due to cooldown");
     } catch (err: any) {
+      const txSig = err.signature || err.txid;
+      if (txSig) {
+        console.log("Failed withdraw transaction signature:", txSig);
+      }
       expect(err.toString()).to.include("CooldownNotElapsed");
       console.log("El retiro falló como se esperaba porque el cooldown no ha transcurrido.");
     }
@@ -747,7 +757,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
 
     // Verify both withdraws fail with CooldownNotElapsed on dev
     try {
-      await program.methods
+      const tx = await program.methods
         .withdraw()
         .accounts({
           investor: investorA.publicKey,
@@ -763,14 +773,19 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .signers([investorA])
         .rpc();
+      console.log("Unexpected successful withdraw A1 transaction signature:", tx);
       expect.fail("Withdraw A1 should have failed on dev due to 7 days cooldown");
     } catch (err: any) {
+      const txSig = err.signature || err.txid;
+      if (txSig) {
+        console.log("Failed withdraw A1 transaction signature:", txSig);
+      }
       expect(err.toString()).to.include("CooldownNotElapsed");
       console.log("Withdraw A1 failed as expected with CooldownNotElapsed.");
     }
 
     try {
-      await program.methods
+      const tx = await program.methods
         .withdraw()
         .accounts({
           investor: investorB.publicKey,
@@ -786,8 +801,13 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .signers([investorB])
         .rpc();
+      console.log("Unexpected successful withdraw B1 transaction signature:", tx);
       expect.fail("Withdraw B1 should have failed on dev due to 7 days cooldown");
     } catch (err: any) {
+      const txSig = err.signature || err.txid;
+      if (txSig) {
+        console.log("Failed withdraw B1 transaction signature:", txSig);
+      }
       expect(err.toString()).to.include("CooldownNotElapsed");
       console.log("Withdraw B1 failed as expected with CooldownNotElapsed.");
     }
@@ -806,6 +826,90 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     expect(Number(balA_after)).to.equal(9000000000 + claimedRewardsA);
     // Investor B: Initial 7.000000000 YESHUA (7000000000) + claimedRewardsB
     expect(Number(balB_after)).to.equal(7000000000 + claimedRewardsB);
+  });
+
+  it("Pause: Toggle pause to true, verify stake fails, then toggle back to false", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: TOGGLE PAUSE & VERIFY PAUSED BEHAVIOR`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Admin pauses the staking program (paused = true).`);
+    console.log(`  2. Investor A attempts to stake and it must FAIL with ProgramPaused error.`);
+    console.log(`  3. Admin unpauses the staking program (paused = false).`);
+    console.log(`====================================================================\n`);
+
+    // 1. Pause staking
+    const txPauseSig = await program.methods
+      .togglePause(true)
+      .accounts({
+        admin: adminKeypair.publicKey,
+        stakingConfig: stakingConfigPda,
+      })
+      .signers([adminKeypair])
+      .rpc();
+    console.log("Toggle pause (true) transaction signature:", txPauseSig);
+
+    // Verify config is paused
+    let configState = await program.account.stakingConfig.fetch(stakingConfigPda);
+    expect(configState.isPaused).to.be.true;
+    console.log("Staking program is successfully paused.");
+
+    // 2. Attempt to stake while paused (should fail)
+    const tempInvestor = anchor.web3.Keypair.generate();
+    const tempInvestorTokenAccount = await faucet(tempInvestor, 5 * 1000000000);
+
+    const [userPositionCounterPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), tempInvestor.publicKey.toBuffer()],
+      program.programId
+    );
+
+    const [stakePositionPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), tempInvestor.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    try {
+      const tx = await program.methods
+        .stake(new BN(1 * 1000000000), 1) // 1 YESHUA, Tier 1
+        .accounts({
+          investor: tempInvestor.publicKey,
+          investorTokenAccount: tempInvestorTokenAccount,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .signers([tempInvestor])
+        .rpc();
+      console.log("Unexpected successful stake transaction signature:", tx);
+      expect.fail("Stake should have failed while program is paused");
+    } catch (err: any) {
+      const txSig = err.signature || err.txid;
+      if (txSig) {
+        console.log("Failed stake transaction signature:", txSig);
+      }
+      expect(err.toString()).to.include("ProgramPaused");
+      console.log("Stake failed as expected with ProgramPaused error.");
+    }
+
+    // 3. Unpause staking
+    const txUnpauseSig = await program.methods
+      .togglePause(false)
+      .accounts({
+        admin: adminKeypair.publicKey,
+        stakingConfig: stakingConfigPda,
+      })
+      .signers([adminKeypair])
+      .rpc();
+    console.log("Toggle pause (false) transaction signature:", txUnpauseSig);
+
+    // Verify config is unpaused
+    configState = await program.account.stakingConfig.fetch(stakingConfigPda);
+    expect(configState.isPaused).to.be.false;
+    console.log("Staking program is successfully unpaused.");
   });
 });
 

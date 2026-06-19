@@ -12,4 +12,8 @@ pub enum ErrorCode {
     PositionStillActive,
     #[msg("El periodo de cooldown de 7 días no ha finalizado.")]
     CooldownNotElapsed,
+    #[msg("El programa de staking se encuentra pausado.")]
+    ProgramPaused,
+    #[msg("No autorizado para realizar esta acción.")]
+    Unauthorized,
 }

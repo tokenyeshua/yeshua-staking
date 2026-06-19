@@ -3,6 +3,8 @@ use crate::state::*;
 use anchor_lang::prelude::*;
 
 pub fn unstake(ctx: Context<Unstake>) -> Result<()> {
+    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+
     let current_time = Clock::get()?.unix_timestamp;
     let stake_position = &mut ctx.accounts.stake_position;
 

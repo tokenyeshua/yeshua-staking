@@ -3,9 +3,11 @@ pub mod stake;
 pub mod claim_rewards;
 pub mod unstake;
 pub mod withdraw;
+pub mod toggle_pause;
 
 pub use init_config::*;
 pub use stake::*;
 pub use claim_rewards::*;
 pub use unstake::*;
 pub use withdraw::*;
+pub use toggle_pause::*;

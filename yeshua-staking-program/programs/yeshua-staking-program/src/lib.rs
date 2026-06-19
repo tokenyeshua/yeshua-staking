@@ -30,4 +30,8 @@ pub mod yeshua_staking_program {
     pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
         instructions::withdraw(ctx)
     }
+
+    pub fn toggle_pause(ctx: Context<TogglePause>, paused: bool) -> Result<()> {
+        instructions::toggle_pause(ctx, paused)
+    }
 }

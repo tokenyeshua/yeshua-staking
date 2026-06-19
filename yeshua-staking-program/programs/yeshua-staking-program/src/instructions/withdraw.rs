@@ -8,6 +8,8 @@ use anchor_spl::{
 };
 
 pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
+    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+
     let current_time = Clock::get()?.unix_timestamp;
     let stake_position = &ctx.accounts.stake_position;
 
@@ -43,21 +45,34 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
         ctx.accounts.yeshua_mint.decimals,
     )?;
 
-    // 4. Transfer accumulated rewards from reward_vault to investor if any
+    // 4. Transfer accumulated rewards from reward_vault to investor if any (with safe check for principal protection)
     if stake_position.rewards_accumulated > 0 {
-        let transfer_rewards_accounts = TransferChecked {
-            from: ctx.accounts.reward_vault.to_account_info(),
-            mint: ctx.accounts.yeshua_mint.to_account_info(),
-            to: ctx.accounts.investor_token_account.to_account_info(),
-            authority: ctx.accounts.staking_config.to_account_info(),
-        };
-        let cpi_ctx_rewards =
-            CpiContext::new_with_signer(cpi_program, transfer_rewards_accounts, signer_seeds);
-        token_interface::transfer_checked(
-            cpi_ctx_rewards,
-            stake_position.rewards_accumulated,
-            ctx.accounts.yeshua_mint.decimals,
-        )?;
+        let reward_vault_balance = ctx.accounts.reward_vault.amount;
+        let rewards_to_transfer = std::cmp::min(stake_position.rewards_accumulated, reward_vault_balance);
+
+        if rewards_to_transfer < stake_position.rewards_accumulated {
+            msg!(
+                "WARNING: Reward vault is underfunded! Requested rewards: {}, paid: {}",
+                stake_position.rewards_accumulated,
+                rewards_to_transfer
+            );
+        }
+
+        if rewards_to_transfer > 0 {
+            let transfer_rewards_accounts = TransferChecked {
+                from: ctx.accounts.reward_vault.to_account_info(),
+                mint: ctx.accounts.yeshua_mint.to_account_info(),
+                to: ctx.accounts.investor_token_account.to_account_info(),
+                authority: ctx.accounts.staking_config.to_account_info(),
+            };
+            let cpi_ctx_rewards =
+                CpiContext::new_with_signer(cpi_program, transfer_rewards_accounts, signer_seeds);
+            token_interface::transfer_checked(
+                cpi_ctx_rewards,
+                rewards_to_transfer,
+                ctx.accounts.yeshua_mint.decimals,
+            )?;
+        }
     }
 
     Ok(())

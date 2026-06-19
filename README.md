@@ -274,7 +274,13 @@ Para garantizar la integridad y seguridad del protocolo de staking en la Solana 
 3.  **Prevención de Reentrancy y Doble Inicialización:**
     *   Lógica estructurada siguiendo el patrón *Checks-Effects-Interactions*.
     *   Validaciones nativas de Anchor para discriminar cuentas e impedir inicializaciones duplicadas.
-4.  **Auditoría de Código:**
+4.  **Circuito de Pausa de Emergencia (Emergency Pause):**
+    *   Se implementa la instrucción `toggle_pause(paused)`, que permite a la cuenta administradora global (Multisig 3/5 o DAO) activar el estado de pausa.
+    *   Cuando el contrato está pausado (`is_paused = true`), las operaciones del ciclo de vida del staking (`stake`, `unstake`, `claim_rewards` y `withdraw`) se deshabilitan inmediatamente para prevenir manipulación o drenaje en caso de incidentes.
+5.  **Mecanismo de Retiro Seguro (Principal Protegido):**
+    *   La lógica de retiro (`withdraw`) ha sido optimizada para verificar la liquidez disponible en el `reward_vault`. Si el vault está vacío o subfondeado, se pagan únicamente las recompensas que se puedan cubrir, pero **se transfiere el 100% del principal del usuario y se cierra la cuenta con éxito**, evitando que el capital quede bloqueado debido a insolvencias del pool de recompensas.
+6.  **Auditoría de Código:**
     *   El código entregado pasará por una **auditoría externa de primer nivel** previa al despliegue en Mainnet. Todas las vulnerabilidades de severidad Media, Alta o Crítica serán resueltas.
 
 ---
+

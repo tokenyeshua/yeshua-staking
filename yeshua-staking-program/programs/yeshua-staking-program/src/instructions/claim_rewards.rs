@@ -8,6 +8,8 @@ use anchor_spl::{
 };
 
 pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
+    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+
     let current_time = Clock::get()?.unix_timestamp;
 
     // 1. Check if the position is active

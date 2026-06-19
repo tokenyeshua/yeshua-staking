@@ -8,6 +8,8 @@ use anchor_spl::{
 };
 
 pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
+    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+
     //1. Select tier
     let tier_selected = ctx.accounts.staking_config.tier_list.iter().find(|tier| tier.id == tier_id).ok_or(error!(ErrorCode::InvalidTier))?;
 
