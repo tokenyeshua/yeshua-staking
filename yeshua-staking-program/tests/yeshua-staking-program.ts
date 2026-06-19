@@ -112,50 +112,39 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
   • Investor B: Initial Balance = 10.000000000 YESHUA (10,000,000,000 lamports)
   • Reward Vault: Funded with 1,000.000000000 YESHUA for reward distribution
 
-🛤️ STEP-BY-STEP ROUTE & EXPECTED EARNINGS:
+🛤️ STEP-BY-STEP ROUTE & EXPECTED EARNINGS (PRODUCTION / DEV BRANCH):
 
   [Step 1] STAKE (T = 0s)
-    • Investor A stakes 1 YESHUA in Tier 1 (APY: 5%, Lock: 3s).
-      - Expected Gain if held to maturity: 4 lamports
-    • Investor A stakes 2 YESHUA in Tier 2 (APY: 8%, Lock: 10s).
+    • Investor A stakes 1 YESHUA in Tier 1 (APY: 5%, Lock: 30 days).
+      - Expected Gain if held to maturity: 4,109,589 lamports
+    • Investor A stakes 2 YESHUA in Tier 2 (APY: 8%, Lock: 90 days).
       - Expected Gain: 8 lamports (Will be early-unstaked after 3s, applying 50% penalty)
-    • Investor B stakes 3 YESHUA in Tier 4 (APY: 12%, Lock: 30s).
+    • Investor B stakes 3 YESHUA in Tier 4 (APY: 12%, Lock: 365 days).
       - Expected Gain: 17 lamports (Will be early-unstaked after 3s, applying 50% penalty)
 
   [Step 2] WAIT & CLAIM (T = 3.1s)
-    • Wait 3 seconds. Tier 1 matures (On-time). Tier 2 and Tier 4 remain locked (Early).
+    • Wait 3 seconds. Since all tiers are locked, all positions remain locked (Early).
     • Investor A claims rewards on Tier 1 (Position 0).
       - Expected Claimed Reward: 4 lamports (0.000000004 YESHUA)
       - Investor A ATA New Balance: 7.000000004 YESHUA
 
   [Step 3] UNSTAKE (T = 3.2s)
-    • Investor A unstakes Tier 1 (On-time):
-      - Penalty: 0% (Lock elapsed: 3.1s >= 3.0s)
-      - Cooldown: 10s starts
-      - Expected reward to retrieve later: 0 lamports (already claimed)
-    • Investor A unstakes Tier 2 (Early):
-      - Penalty: 50% (Lock elapsed: 3.2s < 10s)
-      - Cooldown: 10s starts
+    • Investor A unstakes Tier 1 (Early - lock is 30 days):
+      - Penalty: 50% early penalty
+      - Cooldown: 7 days starts
+    • Investor A unstakes Tier 2 (Early - lock is 90 days):
+      - Penalty: 50% early penalty
+      - Cooldown: 7 days starts
       - Expected reward to retrieve later: 8 lamports (originally 15 lamports, 7 lamports penalized)
-    • Investor B unstakes Tier 4 (Early):
-      - Penalty: 50% (Lock elapsed: 3.2s < 30s)
-      - Cooldown: 10s starts
+    • Investor B unstakes Tier 4 (Early - lock is 365 days):
+      - Penalty: 50% early penalty
+      - Cooldown: 7 days starts
       - Expected reward to retrieve later: 17 lamports (originally 34 lamports, 17 lamports penalized)
 
   [Step 4] COOLDOWN WAIT & WITHDRAW (T = 13.5s)
-    • Wait 10 seconds. Cooldown expires.
-    • Investor A withdraws Tier 1 & Tier 2:
-      - Receives Tier 1: 1 YESHUA principal + 0 reward = 1.000000000 YESHUA
-      - Receives Tier 2: 2 YESHUA principal + 8 lamports reward = 2.000000008 YESHUA
-      - Investor A ATA New Balance: 10.000000012 YESHUA
-    • Investor B withdraws Tier 4:
-      - Receives Tier 4: 3 YESHUA principal + 17 lamports reward = 3.000000017 YESHUA
-      - Investor B ATA New Balance: 10.000000017 YESHUA
+    • Wait 10 seconds. Cooldown of 7 days has NOT expired.
+    • Withdrawals will FAIL due to cooldown not elapsed!
 
-🏁 EXPECTED FUTURE BALANCES (AFTER WITHDRAW):
-  • Investor A Final Balance: 10.000000012 YESHUA (Initial 10 + 4 claimed + 8 from early stake)
-  • Investor B Final Balance: 10.000000017 YESHUA (Initial 10 + 17 from early stake)
-  • Staking Vault: 0 YESHUA (All principal returned)
 =============================================================================================
 `);
   }
@@ -326,7 +315,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       expect(configState.stakingVault.toBase58()).to.equal(stakingVaultAddress.toBase58());
     }
     expect(configState.earlyUnstakePenaltyPct).to.equal(5000); // 50% in basis points (5000 bps)
-    expect(configState.cooldownPeriod.toNumber()).to.equal(10); // 10 seconds for testing
+    expect(configState.cooldownPeriod.toNumber()).to.equal(604800); // 7 días para producción (604800 segundos)
     expect(configState.isPaused).to.be.false;
 
     // Fetch and assert staking vault token account state
@@ -403,15 +392,15 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`🎬 INSTRUCTION: STAKE (T = 0s)`);
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
-    console.log(`  1. Investor A stakes 1.000000000 YESHUA (1,000,000,000 lamports) in Tier 1`);
+    console.log(`  1. Investor A stakes 1.000000000 YESHUA (1,000,000,000 lamports) in Tier 1 (30 days lock)`);
     console.log(`     - Current Balance: ${(Number(balA_before) / 1e9).toFixed(9)} YESHUA`);
     console.log(`     - Expected balance change: -1.000000000 YESHUA`);
-    console.log(`     - Expected earnings at maturity: 4 lamports`);
-    console.log(`  2. Investor A stakes 2.000000000 YESHUA (2,000,000,000 lamports) in Tier 2`);
+    console.log(`     - Expected earnings at maturity (30 days): 4,109,589 lamports`);
+    console.log(`  2. Investor A stakes 2.000000000 YESHUA (2,000,000,000 lamports) in Tier 2 (90 days lock)`);
     console.log(`     - Current Balance: ${((Number(balA_before) - 1e9) / 1e9).toFixed(9)} YESHUA`);
     console.log(`     - Expected balance change: -2.000000000 YESHUA`);
     console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 8 lamports`);
-    console.log(`  3. Investor B stakes 3.000000000 YESHUA (3,000,000,000 lamports) in Tier 4`);
+    console.log(`  3. Investor B stakes 3.000000000 YESHUA (3,000,000,000 lamports) in Tier 4 (365 days lock)`);
     console.log(`     - Current Balance: ${(Number(balB_before) / 1e9).toFixed(9)} YESHUA`);
     console.log(`     - Expected balance change: -3.000000000 YESHUA`);
     console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 17 lamports`);
@@ -528,17 +517,17 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`🎬 INSTRUCTION: CLAIM REWARDS (T = 3.1s)`);
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
-    console.log(`  1. Wait 3 seconds for Tier 1 lock period to pass (maturation lock: 3s).`);
-    console.log(`  2. Investor A claims rewards from Tier 1 (Position 0).`);
+    console.log(`  1. Wait 3 seconds. Tier 1 lock period is 30 days (will NOT expire).`);
+    console.log(`  2. Investor A claims intermediate rewards from Tier 1 (Position 0).`);
     console.log(`     - Current Balance: 7.000000000 YESHUA (7,000,000,000 lamports)`);
-    console.log(`     - Expected reward to earn in this step:`);
+    console.log(`     - Expected reward to earn in this step (3 seconds elapsed):`);
     console.log(`       Formula: (Amount * APY * Time) / (365 * 24 * 3600 * 100)`);
     console.log(`       Calculation: (1,000,000,000 * 5 * 3) / 3,153,600,000 = 4 lamports`);
     console.log(`     - Expected balance after claim: 7.000000004 YESHUA`);
     console.log(`====================================================================\n`);
 
-    // Wait 3 seconds for Tier 1 lock period to pass
-    console.log("Esperando 3 segundos para que venza el Tier 1 (3s)...");
+    // Wait 3 seconds
+    console.log("Esperando 3 segundos...");
     await new Promise((resolve) => setTimeout(resolve, 3100));
 
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -596,30 +585,25 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     await logBalances("POST-CLAIM");
   });
 
-  it("Unstake: Early unstakes for Investor A (Tier 2) & Investor B (Tier 4), and on-time unstake for Investor A (Tier 1)", async () => {
+  it("Unstake: Early unstakes for Investor A (Tier 1 & Tier 2) & Investor B (Tier 4)", async () => {
     console.log(`\n====================================================================`);
     console.log(`🎬 INSTRUCTION: UNSTAKE (T = 3.2s)`);
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
-    console.log(`  1. Investor A unstakes Tier 1 (Position 0) - On-time:`);
-    console.log(`     - Lock period of 3s has expired (elapsed: 3.1s >= 3.0s).`);
-    console.log(`     - Penalty: 0%`);
-    console.log(`     - Expected reward remaining to claim during withdraw: 0 lamports (already claimed).`);
-    console.log(`     - Cooldown of 10s begins.`);
+    console.log(`  1. Investor A unstakes Tier 1 (Position 0) - Early:`);
+    console.log(`     - Lock period of 30 days has NOT expired (elapsed: ~3.1s < 30 days).`);
+    console.log(`     - Penalty: 50% early unstake penalty.`);
+    console.log(`     - Cooldown of 7 days begins.`);
     console.log(`  2. Investor A unstakes Tier 2 (Position 1) - Early:`);
-    console.log(`     - Lock period of 10s has NOT expired (elapsed: ~3.2s < 10.0s).`);
+    console.log(`     - Lock period of 90 days has NOT expired (elapsed: ~3.2s < 90 days).`);
     console.log(`     - APY: 8%`);
-    console.log(`     - Formula: (2,000,000,000 * 8 * 3.2s) / 3,153,600,000 = 15 lamports (estimated)`);
-    console.log(`     - Penalty: 50% early unstake penalty -> 7 lamports penalized, 8 lamports remaining.`);
-    console.log(`     - Expected reward remaining to claim during withdraw: 8 lamports.`);
-    console.log(`     - Cooldown of 10s begins.`);
+    console.log(`     - Penalty: 50% early unstake penalty.`);
+    console.log(`     - Cooldown of 7 days begins.`);
     console.log(`  3. Investor B unstakes Tier 4 (Position 0) - Early:`);
-    console.log(`     - Lock period of 30s has NOT expired (elapsed: ~3.2s < 30.0s).`);
+    console.log(`     - Lock period of 365 days has NOT expired (elapsed: ~3.2s < 365 days).`);
     console.log(`     - APY: 12%`);
-    console.log(`     - Formula: (3,000,000,000 * 12 * 3.2s) / 3,153,600,000 = 34 lamports (estimated)`);
-    console.log(`     - Penalty: 50% early unstake penalty -> 17 lamports penalized, 17 lamports remaining.`);
-    console.log(`     - Expected reward remaining to claim during withdraw: 17 lamports.`);
-    console.log(`     - Cooldown of 10s begins.`);
+    console.log(`     - Penalty: 50% early unstake penalty.`);
+    console.log(`     - Cooldown of 7 days begins.`);
     console.log(`====================================================================\n`);
 
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -739,7 +723,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
     console.log(`  1. Investor A attempts to withdraw Tier 2 immediately after unstaking.`);
-    console.log(`     - Required Cooldown: 10 seconds.`);
+    console.log(`     - Required Cooldown: 7 days.`);
     console.log(`     - Elapsed Cooldown: ~0 seconds.`);
     console.log(`     - Expected Outcome: Transaction FAILS with CooldownNotElapsed error.`);
     console.log(`====================================================================\n`);
@@ -778,28 +762,18 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     }
   });
 
-  it("Withdraw: Successful withdraw for all after 10s cooldown", async () => {
+  it("Withdraw: Successful withdraw for all after 7 days cooldown (fails on dev due to short wait)", async () => {
     console.log(`\n====================================================================`);
     console.log(`🎬 INSTRUCTION: WITHDRAW (T = 13.5s)`);
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
-    console.log(`  1. Wait 10.5 seconds for cooldown to elapse.`);
-    console.log(`  2. Investor A withdraws Tier 1 (Position 0):`);
-    console.log(`     - Principal: 1.000000000 YESHUA`);
-    console.log(`     - Rewards: 0 (Already claimed during Step 2)`);
-    console.log(`  3. Investor A withdraws Tier 2 (Position 1):`);
-    console.log(`     - Principal: 2.000000000 YESHUA`);
-    console.log(`     - Rewards: 8 lamports (Post-50% early unstake penalty)`);
-    console.log(`     -> Expected Investor A Net Received: 3.000000008 YESHUA`);
-    console.log(`     -> Expected Investor A Final Balance: 10.000000012 YESHUA`);
-    console.log(`  4. Investor B withdraws Tier 4 (Position 0):`);
-    console.log(`     - Principal: 3.000000000 YESHUA`);
-    console.log(`     - Rewards: 17 lamports (Post-50% early unstake penalty)`);
-    console.log(`     -> Expected Investor B Net Received: 3.000000017 YESHUA`);
-    console.log(`     -> Expected Investor B Final Balance: 10.000000017 YESHUA`);
+    console.log(`  1. Wait 10.5 seconds (cooldown of 7 days has NOT elapsed).`);
+    console.log(`  2. Investor A attempts to withdraw Tier 1 & Tier 2.`);
+    console.log(`  3. Investor B attempts to withdraw Tier 4.`);
+    console.log(`  -> Note: These transactions will FAIL because 7 days are required!`);
     console.log(`====================================================================\n`);
 
-    console.log("Esperando 10 segundos de cooldown...");
+    console.log("Esperando 10 segundos (insuficiente para cooldown de 7 días)...");
     await new Promise((resolve) => setTimeout(resolve, 10500));
 
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(

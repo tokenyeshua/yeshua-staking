@@ -10,22 +10,22 @@ use anchor_spl::{
 pub const TIER_LIST: &[Tier] = &[
     Tier {
         id: 1,
-        lock_period: 3, // 3 segundos
+        lock_period: 30 * 24 * 60 * 60, // 30 días en segundos (2,592,000)
         apy: 5,
     },
     Tier {
         id: 2,
-        lock_period: 10, // 10 segundos
+        lock_period: 90 * 24 * 60 * 60, // 90 días en segundos (7,776,000)
         apy: 8,
     },
     Tier {
         id: 3,
-        lock_period: 20, // 20 segundos
+        lock_period: 180 * 24 * 60 * 60, // 180 días en segundos (15,552,000)
         apy: 10,
     },
     Tier {
         id: 4,
-        lock_period: 30, // 30 segundos
+        lock_period: 365 * 24 * 60 * 60, // 365 días en segundos (31,536,000)
         apy: 12,
     },
 ];
@@ -37,7 +37,7 @@ pub fn init_config(ctx: Context<InitConfig>) -> Result<()> {
     staking_config.yeshua_mint = ctx.accounts.yeshua_mint.key();
     staking_config.staking_vault = ctx.accounts.staking_vault.key();
     staking_config.early_unstake_penalty_pct = 5000;
-    staking_config.cooldown_period = 10;
+    staking_config.cooldown_period = 7 * 24 * 60 * 60; // 7 días en segundos (604,800)
     staking_config.is_paused = false;
     staking_config.tier_list = TIER_LIST.to_vec();
     staking_config.bump = ctx.bumps.staking_config;

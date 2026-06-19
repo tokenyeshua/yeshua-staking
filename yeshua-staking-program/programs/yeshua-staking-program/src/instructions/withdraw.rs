@@ -14,12 +14,12 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
     // 1. Verify that the position is inactive (unstake has been requested)
     require!(!stake_position.is_active, ErrorCode::PositionStillActive);
 
-    // 2. Verify that the 7-day cooldown (604800 seconds) has passed
+    // 2. Verify that the cooldown period has passed
     let elapsed = current_time
         .checked_sub(stake_position.unstake_requested_at)
         .ok_or(error!(ErrorCode::MathOverflow))?;
 
-    require!(elapsed >= 10, ErrorCode::CooldownNotElapsed);
+    require!(elapsed >= ctx.accounts.staking_config.cooldown_period, ErrorCode::CooldownNotElapsed);
 
     let staking_config_bump = ctx.accounts.staking_config.bump;
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
