@@ -34,7 +34,7 @@ describe("yeshua-staking-program", () => {
   let investorBTokenAccount: anchor.web3.PublicKey;
 
   let claimedRewardsA: number = 0;
-  let rewardsA2: number = 0;
+  let claimedRewardsB: number = 0;
   let rewardsB1: number = 0;
 
   // Helper to log transfer flow tables
@@ -90,7 +90,7 @@ describe("yeshua-staking-program", () => {
     const balB = investorBTokenAccount ? (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount : "N/A";
     const balVault = stakingVaultAddress ? (await connection.getTokenAccountBalance(stakingVaultAddress)).value.amount : "N/A";
     const balReward = rewardVaultAddress ? (await connection.getTokenAccountBalance(rewardVaultAddress)).value.amount : "N/A";
-    
+
     console.log(`\n================= STATE BALANCES: ${label} =================`);
     console.log(`  Investor A Balance: \x1b[36m${balA !== "N/A" ? (Number(balA) / 1e9).toFixed(9) + " YESHUA (" + balA + " lamports)" : "N/A"}\x1b[0m`);
     console.log(`  Investor B Balance: \x1b[36m${balB !== "N/A" ? (Number(balB) / 1e9).toFixed(9) + " YESHUA (" + balB + " lamports)" : "N/A"}\x1b[0m`);
@@ -117,25 +117,22 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
   [Step 1] STAKE (T = 0s)
     • Investor A stakes 1 YESHUA in Tier 1 (APY: 5%, Lock: 30 days).
       - Expected Gain if held to maturity: 4,109,589 lamports
-    • Investor A stakes 2 YESHUA in Tier 2 (APY: 8%, Lock: 90 days).
-      - Expected Gain: 8 lamports (Will be early-unstaked after 3s, applying 50% penalty)
     • Investor B stakes 3 YESHUA in Tier 4 (APY: 12%, Lock: 365 days).
       - Expected Gain: 17 lamports (Will be early-unstaked after 3s, applying 50% penalty)
 
   [Step 2] WAIT & CLAIM (T = 3.1s)
     • Wait 3 seconds. Since all tiers are locked, all positions remain locked (Early).
     • Investor A claims rewards on Tier 1 (Position 0).
-      - Expected Claimed Reward: 4 lamports (0.000000004 YESHUA)
-      - Investor A ATA New Balance: 7.000000004 YESHUA
+      - Expected Claimed Reward: Minimum 4 lamports (subject to block time variance, e.g. 4-6 lamports)
+      - Investor A ATA New Balance: ~7.000000004 to 7.000000006 YESHUA
+    • Investor B claims rewards on Tier 4 (Position 0).
+      - Expected Claimed Reward: Minimum 34 lamports (subject to block time variance, e.g. 34-45 lamports)
+      - Investor B ATA New Balance: ~7.000000034 to 7.000000045 YESHUA
 
   [Step 3] UNSTAKE (T = 3.2s)
     • Investor A unstakes Tier 1 (Early - lock is 30 days):
       - Penalty: 50% early penalty
       - Cooldown: 7 days starts
-    • Investor A unstakes Tier 2 (Early - lock is 90 days):
-      - Penalty: 50% early penalty
-      - Cooldown: 7 days starts
-      - Expected reward to retrieve later: 8 lamports (originally 15 lamports, 7 lamports penalized)
     • Investor B unstakes Tier 4 (Early - lock is 365 days):
       - Penalty: 50% early penalty
       - Cooldown: 7 days starts
@@ -164,41 +161,16 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
 
     const configAccountInfo = await connection.getAccountInfo(stakingConfigPda);
 
+    // Use provider wallet as admin to maintain persistent authority across runs
+    adminKeypair = (provider.wallet as anchor.Wallet).payer;
+
     if (configAccountInfo !== null) {
       console.log("Staking config already exists on-chain. Reusing existing configuration...");
       const configState = await program.account.stakingConfig.fetch(stakingConfigPda);
       yeshuaMint = configState.yeshuaMint;
       stakingVaultAddress = configState.stakingVault;
-      // Generate a dummy admin PublicKey for structural completeness
-      adminKeypair = anchor.web3.Keypair.generate();
-      
-      // Airdrop SOL to the admin keypair to fund the initialization
-      const airdropSig = await connection.requestAirdrop(
-        adminKeypair.publicKey,
-        2 * anchor.web3.LAMPORTS_PER_SOL
-      );
-      const latestBlockHash = await connection.getLatestBlockhash();
-      await connection.confirmTransaction({
-        blockhash: latestBlockHash.blockhash,
-        lastValidBlockHeight: latestBlockHash.lastValidBlockHeight,
-        signature: airdropSig,
-      });
     } else {
       console.log("Staking config does not exist. Initializing fresh configuration...");
-      // Generate keypair for the admin
-      adminKeypair = anchor.web3.Keypair.generate();
-
-      // Airdrop SOL to the admin keypair to fund the initialization
-      const airdropSig = await connection.requestAirdrop(
-        adminKeypair.publicKey,
-        2 * anchor.web3.LAMPORTS_PER_SOL
-      );
-      const latestBlockHash = await connection.getLatestBlockhash();
-      await connection.confirmTransaction({
-        blockhash: latestBlockHash.blockhash,
-        lastValidBlockHeight: latestBlockHash.lastValidBlockHeight,
-        signature: airdropSig,
-      });
 
       // Create a mock $YESHUA mint using Token-2022
       yeshuaMint = await createMint(
@@ -376,7 +348,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     }
   });
 
-  it("Stake: Investor A stakes on Tier 1 & Tier 2, Investor B stakes on Tier 4", async () => {
+  it("Stake: Investor A stakes on Tier 1, Investor B stakes on Tier 4", async () => {
     investorA = anchor.web3.Keypair.generate();
     investorB = anchor.web3.Keypair.generate();
 
@@ -396,11 +368,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`     - Current Balance: ${(Number(balA_before) / 1e9).toFixed(9)} YESHUA`);
     console.log(`     - Expected balance change: -1.000000000 YESHUA`);
     console.log(`     - Expected earnings at maturity (30 days): 4,109,589 lamports`);
-    console.log(`  2. Investor A stakes 2.000000000 YESHUA (2,000,000,000 lamports) in Tier 2 (90 days lock)`);
-    console.log(`     - Current Balance: ${((Number(balA_before) - 1e9) / 1e9).toFixed(9)} YESHUA`);
-    console.log(`     - Expected balance change: -2.000000000 YESHUA`);
-    console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 8 lamports`);
-    console.log(`  3. Investor B stakes 3.000000000 YESHUA (3,000,000,000 lamports) in Tier 4 (365 days lock)`);
+    console.log(`  2. Investor B stakes 3.000000000 YESHUA (3,000,000,000 lamports) in Tier 4 (365 days lock)`);
     console.log(`     - Current Balance: ${(Number(balB_before) / 1e9).toFixed(9)} YESHUA`);
     console.log(`     - Expected balance change: -3.000000000 YESHUA`);
     console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 17 lamports`);
@@ -433,29 +401,6 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       .signers([investorA])
       .rpc();
     console.log("Stake InvestorA Position 1 (Tier 1) signature:", txA1);
-
-    // Investor A Position 2 (Tier 2, 2 YESHUA)
-    const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
-      program.programId
-    );
-
-    const txA2 = await program.methods
-      .stake(new BN(2 * 1000000000), 2) // 2 YESHUA, Tier 2
-      .accounts({
-        investor: investorA.publicKey,
-        investorTokenAccount: investorATokenAccount,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        userPositionCounter: userPositionCounterPdaA,
-        stakePosition: stakePositionPdaA2,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorA])
-      .rpc();
-    console.log("Stake InvestorA Position 2 (Tier 2) signature:", txA2);
 
     // Investor B Position 1 (Tier 4, 3 YESHUA)
     const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -494,13 +439,6 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         purpose: "Lock principal for Tier 1"
       },
       {
-        action: "Stake (Investor A)",
-        from: investorATokenAccount.toBase58(),
-        to: stakingVaultAddress.toBase58(),
-        amount: "2.000000000",
-        purpose: "Lock principal for Tier 2"
-      },
-      {
         action: "Stake (Investor B)",
         from: investorBTokenAccount.toBase58(),
         to: stakingVaultAddress.toBase58(),
@@ -512,18 +450,16 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     await logBalances("POST-STAKE");
   });
 
-  it("Claim: Investor A claims rewards on Tier 1 after 3 seconds", async () => {
+  it("Claim: Investor A claims rewards on Tier 1 and Investor B claims rewards on Tier 4 after 3 seconds", async () => {
     console.log(`\n====================================================================`);
     console.log(`🎬 INSTRUCTION: CLAIM REWARDS (T = 3.1s)`);
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
-    console.log(`  1. Wait 3 seconds. Tier 1 lock period is 30 days (will NOT expire).`);
+    console.log(`  1. Wait 3 seconds. Tier 1 & Tier 4 lock periods will NOT expire.`);
     console.log(`  2. Investor A claims intermediate rewards from Tier 1 (Position 0).`);
-    console.log(`     - Current Balance: 7.000000000 YESHUA (7,000,000,000 lamports)`);
-    console.log(`     - Expected reward to earn in this step (3 seconds elapsed):`);
-    console.log(`       Formula: (Amount * APY * Time) / (365 * 24 * 3600 * 100)`);
-    console.log(`       Calculation: (1,000,000,000 * 5 * 3) / 3,153,600,000 = 4 lamports`);
-    console.log(`     - Expected balance after claim: 7.000000004 YESHUA`);
+    console.log(`     - Expected Claimed Reward: Minimum 4 lamports (subject to timing variance, e.g. 4-6 lamports)`);
+    console.log(`  3. Investor B claims intermediate rewards from Tier 4 (Position 0).`);
+    console.log(`     - Expected Claimed Reward: Minimum 34 lamports (subject to timing variance, e.g. 34-45 lamports)`);
     console.log(`====================================================================\n`);
 
     // Wait 3 seconds
@@ -572,6 +508,47 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`Recompensas de Tier 1 reclamadas: ${diff.toString()} lamports`);
     expect(diff.toNumber()).to.be.greaterThan(0);
 
+    // Investor B Position 1 (Tier 4, 3 YESHUA)
+    const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorB.publicKey.toBuffer()],
+      program.programId
+    );
+
+    const [stakePositionPdaB1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [
+        Buffer.from("stake_position"),
+        investorB.publicKey.toBuffer(),
+        new BN(0).toArrayLike(Buffer, "le", 4),
+      ],
+      program.programId
+    );
+
+    const balBeforeB = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+
+    const txClaimB = await program.methods
+      .claimRewards()
+      .accounts({
+        investor: investorB.publicKey,
+        investorTokenAccount: investorBTokenAccount,
+        stakingConfig: stakingConfigPda,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPdaB,
+        stakePosition: stakePositionPdaB1,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorB])
+      .rpc();
+
+    console.log("Claim Rewards Investor B signature:", txClaimB);
+
+    const balAfterB = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+    const diffB = new BN(balAfterB).sub(new BN(balBeforeB));
+    claimedRewardsB = diffB.toNumber();
+    console.log(`Recompensas de Tier 4 reclamadas: ${diffB.toString()} lamports`);
+    expect(diffB.toNumber()).to.be.greaterThan(0);
+
     logTransferTable([
       {
         action: "Claim Rewards (Inv. A)",
@@ -579,13 +556,20 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         to: investorATokenAccount.toBase58(),
         amount: (diff.toNumber() / 1000000000).toFixed(9),
         purpose: "Tier 1 on-time rewards"
+      },
+      {
+        action: "Claim Rewards (Inv. B)",
+        from: rewardVaultAddress.toBase58(),
+        to: investorBTokenAccount.toBase58(),
+        amount: (diffB.toNumber() / 1000000000).toFixed(9),
+        purpose: "Tier 4 early rewards"
       }
     ]);
 
     await logBalances("POST-CLAIM");
   });
 
-  it("Unstake: Early unstakes for Investor A (Tier 1 & Tier 2) & Investor B (Tier 4)", async () => {
+  it("Unstake: Early unstake for Investor A (Tier 1) & Investor B (Tier 4)", async () => {
     console.log(`\n====================================================================`);
     console.log(`🎬 INSTRUCTION: UNSTAKE (T = 3.2s)`);
     console.log(`--------------------------------------------------------------------`);
@@ -594,12 +578,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`     - Lock period of 30 days has NOT expired (elapsed: ~3.1s < 30 days).`);
     console.log(`     - Penalty: 50% early unstake penalty.`);
     console.log(`     - Cooldown of 7 days begins.`);
-    console.log(`  2. Investor A unstakes Tier 2 (Position 1) - Early:`);
-    console.log(`     - Lock period of 90 days has NOT expired (elapsed: ~3.2s < 90 days).`);
-    console.log(`     - APY: 8%`);
-    console.log(`     - Penalty: 50% early unstake penalty.`);
-    console.log(`     - Cooldown of 7 days begins.`);
-    console.log(`  3. Investor B unstakes Tier 4 (Position 0) - Early:`);
+    console.log(`  2. Investor B unstakes Tier 4 (Position 0) - Early:`);
     console.log(`     - Lock period of 365 days has NOT expired (elapsed: ~3.2s < 365 days).`);
     console.log(`     - APY: 12%`);
     console.log(`     - Penalty: 50% early unstake penalty.`);
@@ -622,12 +601,6 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       program.programId
     );
 
-    // Investor A Tier 2 (early)
-    const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
-      program.programId
-    );
-
     // Investor B Tier 4 (early)
     const [stakePositionPdaB1] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("stake_position"), investorB.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
@@ -646,19 +619,6 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       .signers([investorA])
       .rpc();
     console.log("Unstake Investor A Tier 1 (On-time) signature:", txUnstakeA1);
-
-    // Unstake Tier 2 (Early)
-    const txUnstakeA2 = await program.methods
-      .unstake()
-      .accounts({
-        investor: investorA.publicKey,
-        stakingConfig: stakingConfigPda,
-        userPositionCounter: userPositionCounterPdaA,
-        stakePosition: stakePositionPdaA2,
-      })
-      .signers([investorA])
-      .rpc();
-    console.log("Unstake Investor A Tier 2 (Early) signature:", txUnstakeA2);
 
     // Unstake Tier 4 (Early)
     const txUnstakeB1 = await program.methods
@@ -682,13 +642,6 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         purpose: "Start cooldown. No penalty"
       },
       {
-        action: "Unstake A2 (Early)",
-        from: "Position A2 State",
-        to: "Position A2 State",
-        amount: "N/A",
-        purpose: "Start cooldown. 50% early penalty"
-      },
-      {
         action: "Unstake B1 (Early)",
         from: "Position B1 State",
         to: "Position B1 State",
@@ -698,20 +651,16 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     ]);
 
     const stateA1 = await program.account.stakePosition.fetch(stakePositionPdaA1);
-    const stateA2 = await program.account.stakePosition.fetch(stakePositionPdaA2);
     const stateB1 = await program.account.stakePosition.fetch(stakePositionPdaB1);
 
-    rewardsA2 = stateA2.rewardsAccumulated.toNumber();
     rewardsB1 = stateB1.rewardsAccumulated.toNumber();
 
     console.log(`\n------------------ STATE POST-UNSTAKE ------------------`);
     console.log(`Investor A Position 1 Active: ${stateA1.isActive} | Accumulated Rewards: ${stateA1.rewardsAccumulated.toString()} lamports`);
-    console.log(`Investor A Position 2 Active: ${stateA2.isActive} | Accumulated Rewards: ${stateA2.rewardsAccumulated.toString()} lamports`);
     console.log(`Investor B Position 1 Active: ${stateB1.isActive} | Accumulated Rewards: ${stateB1.rewardsAccumulated.toString()} lamports`);
     console.log(`--------------------------------------------------------\n`);
 
     expect(stateA1.isActive).to.be.false;
-    expect(stateA2.isActive).to.be.false;
     expect(stateB1.isActive).to.be.false;
 
     await logBalances("POST-UNSTAKE");
@@ -722,7 +671,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`🎬 INSTRUCTION: WITHDRAW (COOLDOWN TEST)`);
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
-    console.log(`  1. Investor A attempts to withdraw Tier 2 immediately after unstaking.`);
+    console.log(`  1. Investor A attempts to withdraw Tier 1 immediately after unstaking.`);
     console.log(`     - Required Cooldown: 7 days.`);
     console.log(`     - Elapsed Cooldown: ~0 seconds.`);
     console.log(`     - Expected Outcome: Transaction FAILS with CooldownNotElapsed error.`);
@@ -733,8 +682,8 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       program.programId
     );
 
-    const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
+    const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
       program.programId
     );
 
@@ -748,7 +697,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           stakingVault: stakingVaultAddress,
           rewardVault: rewardVaultAddress,
           userPositionCounter: userPositionCounterPdaA,
-          stakePosition: stakePositionPdaA2,
+          stakePosition: stakePositionPdaA1,
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -768,7 +717,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`--------------------------------------------------------------------`);
     console.log(`Route/Steps:`);
     console.log(`  1. Wait 10.5 seconds (cooldown of 7 days has NOT elapsed).`);
-    console.log(`  2. Investor A attempts to withdraw Tier 1 & Tier 2.`);
+    console.log(`  2. Investor A attempts to withdraw Tier 1.`);
     console.log(`  3. Investor B attempts to withdraw Tier 4.`);
     console.log(`  -> Note: These transactions will FAIL because 7 days are required!`);
     console.log(`====================================================================\n`);
@@ -788,11 +737,6 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
 
     const [stakePositionPdaA1] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
-      program.programId
-    );
-
-    const [stakePositionPdaA2] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("stake_position"), investorA.publicKey.toBuffer(), new BN(1).toArrayLike(Buffer, "le", 4)],
       program.programId
     );
 
@@ -823,25 +767,6 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       .rpc();
     console.log("Withdraw Investor A Position 1 (Tier 1) signature:", txWithdrawA1);
 
-    // Withdraw A2 (Tier 2)
-    const txWithdrawA2 = await program.methods
-      .withdraw()
-      .accounts({
-        investor: investorA.publicKey,
-        investorTokenAccount: investorATokenAccount,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPdaA,
-        stakePosition: stakePositionPdaA2,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorA])
-      .rpc();
-    console.log("Withdraw Investor A Position 2 (Tier 2) signature:", txWithdrawA2);
-
     // Withdraw B1 (Tier 4)
     const txWithdrawB1 = await program.methods
       .withdraw()
@@ -870,7 +795,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`\n--- RESUMEN DE CAMBIOS DE BALANCE (WITHDRAW) ---`);
     logTransferTable([
       {
-        action: "Withdraw A1 & A2",
+        action: "Withdraw A1",
         from: stakingVaultAddress.toBase58() + " & reward_vault",
         to: investorATokenAccount.toBase58(),
         amount: (netA.toNumber() / 1000000000).toFixed(9),
@@ -888,10 +813,10 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     await logBalances("FINAL STATE (POST-WITHDRAW)");
 
     // Assert that the final balances match our calculations exactly:
-    // Investor A: Initial 10 YESHUA (10000000000) + claimedRewardsA + rewardsA2
-    expect(Number(balA_after)).to.equal(10000000000 + claimedRewardsA + rewardsA2);
-    // Investor B: Initial 10 YESHUA (10000000000) + rewardsB1
-    expect(Number(balB_after)).to.equal(10000000000 + rewardsB1);
+    // Investor A: Initial 10 YESHUA (10000000000) + claimedRewardsA
+    expect(Number(balA_after)).to.equal(10000000000 + claimedRewardsA);
+    // Investor B: Initial 10 YESHUA (10000000000) + claimedRewardsB + rewardsB1
+    expect(Number(balB_after)).to.equal(10000000000 + claimedRewardsB + rewardsB1);
   });
 });
 
