@@ -8,7 +8,7 @@ import {
   createMint,
   getAccount,
   getAssociatedTokenAddressSync,
-  getOrCreateAssociatedTokenAccount,
+  createAssociatedTokenAccountInstruction,
   mintTo,
 } from "@solana/spl-token";
 import { BN } from "bn.js";
@@ -33,6 +33,10 @@ describe("yeshua-staking-program", () => {
   let investorATokenAccount: anchor.web3.PublicKey;
   let investorBTokenAccount: anchor.web3.PublicKey;
 
+  let claimedRewardsA: number = 0;
+  let rewardsA2: number = 0;
+  let rewardsB1: number = 0;
+
   // Helper to log transfer flow tables
   function logTransferTable(rows: { action: string; from: string; to: string; amount: string; purpose: string }[]) {
     console.log("\n+-------------------------+-----------------------------------------+-----------------------------------------+-------------------+-----------------------------------------+");
@@ -47,6 +51,113 @@ describe("yeshua-staking-program", () => {
       console.log(`| ${action} | ${from} | ${to} | ${amount} | ${purpose} |`);
     }
     console.log("+-------------------------+-----------------------------------------+-----------------------------------------+-------------------+-----------------------------------------+\n");
+  }
+
+  // Custom robust helper to replace getOrCreateAssociatedTokenAccount
+  async function getOrCreateATA(
+    connection: anchor.web3.Connection,
+    payer: anchor.web3.Keypair,
+    mint: anchor.web3.PublicKey,
+    owner: anchor.web3.PublicKey,
+    programId: anchor.web3.PublicKey = TOKEN_2022_PROGRAM_ID
+  ): Promise<anchor.web3.PublicKey> {
+    const ata = getAssociatedTokenAddressSync(mint, owner, false, programId);
+    try {
+      await getAccount(connection, ata, "confirmed", programId);
+      return ata;
+    } catch (e) {
+      const tx = new anchor.web3.Transaction().add(
+        createAssociatedTokenAccountInstruction(
+          payer.publicKey,
+          ata,
+          owner,
+          mint,
+          programId,
+          ASSOCIATED_TOKEN_PROGRAM_ID
+        )
+      );
+      await anchor.web3.sendAndConfirmTransaction(connection, tx, [payer], {
+        commitment: "confirmed",
+        preflightCommitment: "confirmed",
+      });
+      return ata;
+    }
+  }
+
+  // Helper to print current balances of all stakeholders
+  async function logBalances(label: string) {
+    const balA = investorATokenAccount ? (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount : "N/A";
+    const balB = investorBTokenAccount ? (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount : "N/A";
+    const balVault = stakingVaultAddress ? (await connection.getTokenAccountBalance(stakingVaultAddress)).value.amount : "N/A";
+    const balReward = rewardVaultAddress ? (await connection.getTokenAccountBalance(rewardVaultAddress)).value.amount : "N/A";
+    
+    console.log(`\n================= STATE BALANCES: ${label} =================`);
+    console.log(`  Investor A Balance: \x1b[36m${balA !== "N/A" ? (Number(balA) / 1e9).toFixed(9) + " YESHUA (" + balA + " lamports)" : "N/A"}\x1b[0m`);
+    console.log(`  Investor B Balance: \x1b[36m${balB !== "N/A" ? (Number(balB) / 1e9).toFixed(9) + " YESHUA (" + balB + " lamports)" : "N/A"}\x1b[0m`);
+    console.log(`  Staking Vault:      \x1b[35m${balVault !== "N/A" ? (Number(balVault) / 1e9).toFixed(9) + " YESHUA (" + balVault + " lamports)" : "N/A"}\x1b[0m`);
+    console.log(`  Reward Vault:       \x1b[32m${balReward !== "N/A" ? (Number(balReward) / 1e9).toFixed(9) + " YESHUA (" + balReward + " lamports)" : "N/A"}\x1b[0m`);
+    console.log(`====================================================================\n`);
+  }
+
+  // Print test plan before starting the instructions
+  function printPlan() {
+    console.log(`
+=============================================================================================
+                       🚀 YESHUA STAKING PROGRAM - TEST EXECUTION PLAN
+=============================================================================================
+This plan outlines the routes, steps, initial balances, expected gains, and final balances.
+
+👥 INVESTORS & INITIAL STATE:
+  • Investor A: Initial Balance = 10.000000000 YESHUA (10,000,000,000 lamports)
+  • Investor B: Initial Balance = 10.000000000 YESHUA (10,000,000,000 lamports)
+  • Reward Vault: Funded with 1,000.000000000 YESHUA for reward distribution
+
+🛤️ STEP-BY-STEP ROUTE & EXPECTED EARNINGS:
+
+  [Step 1] STAKE (T = 0s)
+    • Investor A stakes 1 YESHUA in Tier 1 (APY: 5%, Lock: 3s).
+      - Expected Gain if held to maturity: 4 lamports
+    • Investor A stakes 2 YESHUA in Tier 2 (APY: 8%, Lock: 10s).
+      - Expected Gain: 8 lamports (Will be early-unstaked after 3s, applying 50% penalty)
+    • Investor B stakes 3 YESHUA in Tier 4 (APY: 12%, Lock: 30s).
+      - Expected Gain: 17 lamports (Will be early-unstaked after 3s, applying 50% penalty)
+
+  [Step 2] WAIT & CLAIM (T = 3.1s)
+    • Wait 3 seconds. Tier 1 matures (On-time). Tier 2 and Tier 4 remain locked (Early).
+    • Investor A claims rewards on Tier 1 (Position 0).
+      - Expected Claimed Reward: 4 lamports (0.000000004 YESHUA)
+      - Investor A ATA New Balance: 7.000000004 YESHUA
+
+  [Step 3] UNSTAKE (T = 3.2s)
+    • Investor A unstakes Tier 1 (On-time):
+      - Penalty: 0% (Lock elapsed: 3.1s >= 3.0s)
+      - Cooldown: 10s starts
+      - Expected reward to retrieve later: 0 lamports (already claimed)
+    • Investor A unstakes Tier 2 (Early):
+      - Penalty: 50% (Lock elapsed: 3.2s < 10s)
+      - Cooldown: 10s starts
+      - Expected reward to retrieve later: 8 lamports (originally 15 lamports, 7 lamports penalized)
+    • Investor B unstakes Tier 4 (Early):
+      - Penalty: 50% (Lock elapsed: 3.2s < 30s)
+      - Cooldown: 10s starts
+      - Expected reward to retrieve later: 17 lamports (originally 34 lamports, 17 lamports penalized)
+
+  [Step 4] COOLDOWN WAIT & WITHDRAW (T = 13.5s)
+    • Wait 10 seconds. Cooldown expires.
+    • Investor A withdraws Tier 1 & Tier 2:
+      - Receives Tier 1: 1 YESHUA principal + 0 reward = 1.000000000 YESHUA
+      - Receives Tier 2: 2 YESHUA principal + 8 lamports reward = 2.000000008 YESHUA
+      - Investor A ATA New Balance: 10.000000012 YESHUA
+    • Investor B withdraws Tier 4:
+      - Receives Tier 4: 3 YESHUA principal + 17 lamports reward = 3.000000017 YESHUA
+      - Investor B ATA New Balance: 10.000000017 YESHUA
+
+🏁 EXPECTED FUTURE BALANCES (AFTER WITHDRAW):
+  • Investor A Final Balance: 10.000000012 YESHUA (Initial 10 + 4 claimed + 8 from early stake)
+  • Investor B Final Balance: 10.000000017 YESHUA (Initial 10 + 17 from early stake)
+  • Staking Vault: 0 YESHUA (All principal returned)
+=============================================================================================
+`);
   }
 
   before(async () => {
@@ -71,6 +182,18 @@ describe("yeshua-staking-program", () => {
       stakingVaultAddress = configState.stakingVault;
       // Generate a dummy admin PublicKey for structural completeness
       adminKeypair = anchor.web3.Keypair.generate();
+      
+      // Airdrop SOL to the admin keypair to fund the initialization
+      const airdropSig = await connection.requestAirdrop(
+        adminKeypair.publicKey,
+        2 * anchor.web3.LAMPORTS_PER_SOL
+      );
+      const latestBlockHash = await connection.getLatestBlockhash();
+      await connection.confirmTransaction({
+        blockhash: latestBlockHash.blockhash,
+        lastValidBlockHeight: latestBlockHash.lastValidBlockHeight,
+        signature: airdropSig,
+      });
     } else {
       console.log("Staking config does not exist. Initializing fresh configuration...");
       // Generate keypair for the admin
@@ -108,6 +231,7 @@ describe("yeshua-staking-program", () => {
         TOKEN_2022_PROGRAM_ID
       );
     }
+    printPlan();
   });
 
   // Faucet helper to fund an investor with SOL and $YESHUA tokens, and optionally fund the reward vault
@@ -130,14 +254,11 @@ describe("yeshua-staking-program", () => {
     });
 
     // 2. Create the associated token account for the investor if not exists
-    const tokenAccount = await getOrCreateAssociatedTokenAccount(
+    const tokenAccountAddress = await getOrCreateATA(
       connection,
       adminKeypair, // payer
       yeshuaMint,
       investor.publicKey,
-      false, // allowOwnerOffCurve
-      "confirmed",
-      undefined,
       TOKEN_2022_PROGRAM_ID
     );
 
@@ -146,7 +267,7 @@ describe("yeshua-staking-program", () => {
       connection,
       adminKeypair, // payer
       yeshuaMint,
-      tokenAccount.address,
+      tokenAccountAddress,
       adminKeypair, // mint authority Keypair
       tokenAmount,
       [],
@@ -169,7 +290,7 @@ describe("yeshua-staking-program", () => {
       );
     }
 
-    return tokenAccount.address;
+    return tokenAccountAddress;
   }
 
   it("Initializes the staking configuration correctly", async () => {
@@ -278,10 +399,23 @@ describe("yeshua-staking-program", () => {
     const balA_before = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
     const balB_before = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
 
-    console.log(`\n--- BALANCES ANTES DEL STAKE ---`);
-    console.log(`Investor A Token Account Balance: ${new BN(balA_before).toString()} lamports`);
-    console.log(`Investor B Token Account Balance: ${new BN(balB_before).toString()} lamports`);
-    console.log(`--------------------------------\n`);
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: STAKE (T = 0s)`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Investor A stakes 1.000000000 YESHUA (1,000,000,000 lamports) in Tier 1`);
+    console.log(`     - Current Balance: ${(Number(balA_before) / 1e9).toFixed(9)} YESHUA`);
+    console.log(`     - Expected balance change: -1.000000000 YESHUA`);
+    console.log(`     - Expected earnings at maturity: 4 lamports`);
+    console.log(`  2. Investor A stakes 2.000000000 YESHUA (2,000,000,000 lamports) in Tier 2`);
+    console.log(`     - Current Balance: ${((Number(balA_before) - 1e9) / 1e9).toFixed(9)} YESHUA`);
+    console.log(`     - Expected balance change: -2.000000000 YESHUA`);
+    console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 8 lamports`);
+    console.log(`  3. Investor B stakes 3.000000000 YESHUA (3,000,000,000 lamports) in Tier 4`);
+    console.log(`     - Current Balance: ${(Number(balB_before) / 1e9).toFixed(9)} YESHUA`);
+    console.log(`     - Expected balance change: -3.000000000 YESHUA`);
+    console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 17 lamports`);
+    console.log(`====================================================================\n`);
 
     // Investor A Position 1 (Tier 1, 1 YESHUA)
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -385,9 +519,24 @@ describe("yeshua-staking-program", () => {
         purpose: "Lock principal for Tier 4"
       }
     ]);
+
+    await logBalances("POST-STAKE");
   });
 
   it("Claim: Investor A claims rewards on Tier 1 after 3 seconds", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: CLAIM REWARDS (T = 3.1s)`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Wait 3 seconds for Tier 1 lock period to pass (maturation lock: 3s).`);
+    console.log(`  2. Investor A claims rewards from Tier 1 (Position 0).`);
+    console.log(`     - Current Balance: 7.000000000 YESHUA (7,000,000,000 lamports)`);
+    console.log(`     - Expected reward to earn in this step:`);
+    console.log(`       Formula: (Amount * APY * Time) / (365 * 24 * 3600 * 100)`);
+    console.log(`       Calculation: (1,000,000,000 * 5 * 3) / 3,153,600,000 = 4 lamports`);
+    console.log(`     - Expected balance after claim: 7.000000004 YESHUA`);
+    console.log(`====================================================================\n`);
+
     // Wait 3 seconds for Tier 1 lock period to pass
     console.log("Esperando 3 segundos para que venza el Tier 1 (3s)...");
     await new Promise((resolve) => setTimeout(resolve, 3100));
@@ -407,6 +556,8 @@ describe("yeshua-staking-program", () => {
     );
 
     const balBefore = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
+
+    await logBalances("PRE-CLAIM");
 
     const txClaim = await program.methods
       .claimRewards()
@@ -428,6 +579,7 @@ describe("yeshua-staking-program", () => {
 
     const balAfter = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
     const diff = new BN(balAfter).sub(new BN(balBefore));
+    claimedRewardsA = diff.toNumber();
     console.log(`Recompensas de Tier 1 reclamadas: ${diff.toString()} lamports`);
     expect(diff.toNumber()).to.be.greaterThan(0);
 
@@ -440,9 +592,36 @@ describe("yeshua-staking-program", () => {
         purpose: "Tier 1 on-time rewards"
       }
     ]);
+
+    await logBalances("POST-CLAIM");
   });
 
   it("Unstake: Early unstakes for Investor A (Tier 2) & Investor B (Tier 4), and on-time unstake for Investor A (Tier 1)", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: UNSTAKE (T = 3.2s)`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Investor A unstakes Tier 1 (Position 0) - On-time:`);
+    console.log(`     - Lock period of 3s has expired (elapsed: 3.1s >= 3.0s).`);
+    console.log(`     - Penalty: 0%`);
+    console.log(`     - Expected reward remaining to claim during withdraw: 0 lamports (already claimed).`);
+    console.log(`     - Cooldown of 10s begins.`);
+    console.log(`  2. Investor A unstakes Tier 2 (Position 1) - Early:`);
+    console.log(`     - Lock period of 10s has NOT expired (elapsed: ~3.2s < 10.0s).`);
+    console.log(`     - APY: 8%`);
+    console.log(`     - Formula: (2,000,000,000 * 8 * 3.2s) / 3,153,600,000 = 15 lamports (estimated)`);
+    console.log(`     - Penalty: 50% early unstake penalty -> 7 lamports penalized, 8 lamports remaining.`);
+    console.log(`     - Expected reward remaining to claim during withdraw: 8 lamports.`);
+    console.log(`     - Cooldown of 10s begins.`);
+    console.log(`  3. Investor B unstakes Tier 4 (Position 0) - Early:`);
+    console.log(`     - Lock period of 30s has NOT expired (elapsed: ~3.2s < 30.0s).`);
+    console.log(`     - APY: 12%`);
+    console.log(`     - Formula: (3,000,000,000 * 12 * 3.2s) / 3,153,600,000 = 34 lamports (estimated)`);
+    console.log(`     - Penalty: 50% early unstake penalty -> 17 lamports penalized, 17 lamports remaining.`);
+    console.log(`     - Expected reward remaining to claim during withdraw: 17 lamports.`);
+    console.log(`     - Cooldown of 10s begins.`);
+    console.log(`====================================================================\n`);
+
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
       program.programId
@@ -538,12 +717,33 @@ describe("yeshua-staking-program", () => {
     const stateA2 = await program.account.stakePosition.fetch(stakePositionPdaA2);
     const stateB1 = await program.account.stakePosition.fetch(stakePositionPdaB1);
 
+    rewardsA2 = stateA2.rewardsAccumulated.toNumber();
+    rewardsB1 = stateB1.rewardsAccumulated.toNumber();
+
+    console.log(`\n------------------ STATE POST-UNSTAKE ------------------`);
+    console.log(`Investor A Position 1 Active: ${stateA1.isActive} | Accumulated Rewards: ${stateA1.rewardsAccumulated.toString()} lamports`);
+    console.log(`Investor A Position 2 Active: ${stateA2.isActive} | Accumulated Rewards: ${stateA2.rewardsAccumulated.toString()} lamports`);
+    console.log(`Investor B Position 1 Active: ${stateB1.isActive} | Accumulated Rewards: ${stateB1.rewardsAccumulated.toString()} lamports`);
+    console.log(`--------------------------------------------------------\n`);
+
     expect(stateA1.isActive).to.be.false;
     expect(stateA2.isActive).to.be.false;
     expect(stateB1.isActive).to.be.false;
+
+    await logBalances("POST-UNSTAKE");
   });
 
   it("Cooldown: Withdraw immediately fails", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: WITHDRAW (COOLDOWN TEST)`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Investor A attempts to withdraw Tier 2 immediately after unstaking.`);
+    console.log(`     - Required Cooldown: 10 seconds.`);
+    console.log(`     - Elapsed Cooldown: ~0 seconds.`);
+    console.log(`     - Expected Outcome: Transaction FAILS with CooldownNotElapsed error.`);
+    console.log(`====================================================================\n`);
+
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorA.publicKey.toBuffer()],
       program.programId
@@ -579,6 +779,26 @@ describe("yeshua-staking-program", () => {
   });
 
   it("Withdraw: Successful withdraw for all after 10s cooldown", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: WITHDRAW (T = 13.5s)`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Wait 10.5 seconds for cooldown to elapse.`);
+    console.log(`  2. Investor A withdraws Tier 1 (Position 0):`);
+    console.log(`     - Principal: 1.000000000 YESHUA`);
+    console.log(`     - Rewards: 0 (Already claimed during Step 2)`);
+    console.log(`  3. Investor A withdraws Tier 2 (Position 1):`);
+    console.log(`     - Principal: 2.000000000 YESHUA`);
+    console.log(`     - Rewards: 8 lamports (Post-50% early unstake penalty)`);
+    console.log(`     -> Expected Investor A Net Received: 3.000000008 YESHUA`);
+    console.log(`     -> Expected Investor A Final Balance: 10.000000012 YESHUA`);
+    console.log(`  4. Investor B withdraws Tier 4 (Position 0):`);
+    console.log(`     - Principal: 3.000000000 YESHUA`);
+    console.log(`     - Rewards: 17 lamports (Post-50% early unstake penalty)`);
+    console.log(`     -> Expected Investor B Net Received: 3.000000017 YESHUA`);
+    console.log(`     -> Expected Investor B Final Balance: 10.000000017 YESHUA`);
+    console.log(`====================================================================\n`);
+
     console.log("Esperando 10 segundos de cooldown...");
     await new Promise((resolve) => setTimeout(resolve, 10500));
 
@@ -690,6 +910,14 @@ describe("yeshua-staking-program", () => {
         purpose: "Capital + rewards returned"
       }
     ]);
+
+    await logBalances("FINAL STATE (POST-WITHDRAW)");
+
+    // Assert that the final balances match our calculations exactly:
+    // Investor A: Initial 10 YESHUA (10000000000) + claimedRewardsA + rewardsA2
+    expect(Number(balA_after)).to.equal(10000000000 + claimedRewardsA + rewardsA2);
+    // Investor B: Initial 10 YESHUA (10000000000) + rewardsB1
+    expect(Number(balB_after)).to.equal(10000000000 + rewardsB1);
   });
 });
 
