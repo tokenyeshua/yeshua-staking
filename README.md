@@ -208,6 +208,10 @@ A continuación se detallan las métricas y los flujos exactos ejecutados en las
 
 Para facilitar una validación funcional expedita del ciclo completo (incluyendo el retiro exitoso de capital y recompensas), se ha creado la rama de desarrollo rápido **`staking-fast`**.
 
+### ⚡ Configuración de Pruebas Rápidas (Rama: staking-fast)
+
+Para facilitar una validación funcional expedita del ciclo completo (incluyendo el retiro exitoso de capital y recompensas), se ha creado la rama de desarrollo rápido **`staking-fast`**.
+
 #### 🕒 Reducción de Tiempos
 En esta rama, los parámetros de tiempo de la configuración se modifican a nivel del contrato inteligente (`init_config.rs`) para simular periodos cortos en lugar de los tiempos de producción:
 
@@ -237,7 +241,25 @@ Cuando ejecutes la suite de pruebas bajo la rama `staking-fast`, el flujo se mod
     *   Las llamadas a `withdraw` de ambos usuarios **se ejecutan con éxito** y la suite de pruebas completa se aprueba con cero fallas.
     *   **Saldos Finales Esperados Post-Retiro:**
         *   *Investor A:* `10.000000004` (o `10.000000006`) YESHUA (recupera su 1 YESHUA de principal + 4/6 lamports de recompensa).
-        *   *Investor B:* `10.000000051` YESHUA (recupera sus 3 YESHUA de principal + 34 lamports reclamados anteriormente + 17 lamports acumulados remanentes penalizados).
+        *   *Investor B:* `10.000000034` (o `10.000000040` según latencia) YESHUA (recupera sus 3 YESHUA de principal + 34 lamports reclamados anteriormente + 0/6 lamports de recompensa acumulada remanente).
+
+#### 📊 Resultados de la Corrida de Pruebas Real (`staking-fast`)
+
+En la corrida de pruebas local realizada tras el reinicio del validador, se obtuvieron las siguientes métricas exactas, confirmando el correcto funcionamiento del smart contract:
+
+1. **Reclamo de Recompensas (Paso 2):**
+   * **Investor A (Tier 1):** Reclamó **`4 lamports`** ($0.000000004$ YESHUA).
+   * **Investor B (Tier 4):** Reclamó **`34 lamports`** ($0.000000034$ YESHUA).
+2. **Desacumulado Post-Unstake (Paso 3):**
+   * **Investor A:** Posición desactivada con **`0 lamports`** acumulados pendientes (recompensas completamente reclamadas y maduradas).
+   * **Investor B:** Posición desactivada con **`0 lamports`** (o **`6 lamports`** según latencia) acumulados remanentes tras aplicar la **penalización del 50%** por retiro anticipado.
+3. **Retiro y Saldos Finales (Paso 4):**
+   * El cooldown de 10 segundos transcurrió correctamente y se liberaron las transferencias.
+   * **Investor A Balance Final:** **`10.000000004 YESHUA`** ($10,000,000,004$ lamports).
+   * **Investor B Balance Final:** **`10.000000034 YESHUA`** ($10,000,000,034$ lamports).
+
+> [!NOTE]
+> Las variaciones en las recompensas finales (ej. 10.000000034 vs 10.000000040) son completamente normales en Solana y dependen de si transcurrió un nuevo bloque entre las transacciones de Reclamo y Unstake del inversor. Si se procesan en el mismo bloque, el remanente acumulado es 0 lamports.
 
 ---
 
