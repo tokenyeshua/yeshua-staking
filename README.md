@@ -12,8 +12,9 @@ El protocolo está diseñado para ofrecer un modelo de staking seguro, transpare
 3. [Especificaciones y Reglas de Staking](#-especificaciones-y-reglas-de-staking)
 4. [Arquitectura del Sistema](#-arquitectura-del-sistema)
 5. [Estructura del Proyecto](#-estructura-del-proyecto)
-6. [Seguridad y Estándares Técnicos](#-seguridad-y-estándares-técnicos)
-7. [Fases y Planificación del Desarrollo](#-fases-y-planificación-del-desarrollo)
+6. [Plan y Métricas de Ejecución de Pruebas (Integration Tests)](#-plan-y-métricas-de-ejecución-de-pruebas-integration-tests)
+7. [Seguridad y Estándares Técnicos](#-seguridad-y-estándares-técnicos)
+8. [Fases y Planificación del Desarrollo](#-fases-y-planificación-del-desarrollo)
 
 ---
 
@@ -157,6 +158,54 @@ yeshua-staking/
 
 ---
 
+## 🧪 Plan y Métricas de Ejecución de Pruebas (Integration Tests)
+
+El repositorio incluye una suite de pruebas de integración automatizadas en TypeScript ([yeshua-staking-program.ts](yeshua-staking-program/tests/yeshua-staking-program.ts)) que simula el ciclo de vida del staking para dos inversores independientes bajo la red local.
+
+A continuación se detallan las métricas y los flujos exactos ejecutados en las pruebas para facilitar su seguimiento e inspección:
+
+### 👥 Estado Inicial de Cuentas
+*   **Investor A:** Balance Inicial = `10.000000000 YESHUA` ($10,000,000,000$ lamports)
+*   **Investor B:** Balance Inicial = `10.000000000 YESHUA` ($10,000,000,000$ lamports)
+*   **Bóveda de Recompensas (Reward Vault):** Fondeada con `1,000.000000000 YESHUA`
+
+---
+
+### 🛤️ Flujo Paso a Paso y Métricas Esperadas
+
+#### [Paso 1] STAKE (T = 0s)
+*   **Investor A** realiza un stake de **`1.000000000 YESHUA`** en **Tier 1** (APY Fijo: 5%, Bloqueo: 30 días).
+    *   *Rendimiento esperado a madurez (30 días):* `4,109,589 lamports`
+*   **Investor B** realiza un stake de **`3.000000000 YESHUA`** en **Tier 4** (APY Fijo: 12%, Bloqueo: 365 días).
+    *   *Rendimiento esperado al realizar Unstake Temprano (a los 3s, con penalidad del 50%):* `17 lamports`
+*   **Saldos Post-Stake:**
+    *   *Investor A:* `9.000000000 YESHUA`
+    *   *Investor B:* `7.000000000 YESHUA`
+    *   *Bóveda del Staking:* `4.000000000 YESHUA`
+
+#### [Paso 2] WAIT & CLAIM (T = 3.1s)
+*   Se realiza una pausa de 3 segundos (el tiempo de bloqueo del Tier 1 y 4 no ha expirado).
+*   **Investor A** reclama las recompensas acumuladas de su posición en Tier 1 (Posición Index 0):
+    *   *Recompensa Mínima Esperada (3s):* `4 lamports` (puede subir a **`6 lamports`** si por latencia del validador transcurren 4 segundos de tiempo de bloque).
+    *   *Balance Post-Claim:* `~9.000000004` a `9.000000006 YESHUA`
+*   **Investor B** reclama las recompensas acumuladas de su posición en Tier 4 (Posición Index 0):
+    *   *Recompensa Mínima Esperada (3s):* `34 lamports` (puede subir a **`45 lamports`** si transcurren 4 segundos de tiempo de bloque).
+    *   *Balance Post-Claim:* `~7.000000034` a `7.000000045 YESHUA`
+
+#### [Paso 3] UNSTAKE (T = 3.2s)
+*   **Investor A** realiza un *Unstake* de su posición. Al ser un retiro temprano (antes de los 30 días):
+    *   Se le aplica la **penalización del 50%** sobre las nuevas recompensas acumuladas desde el último reclamo.
+    *   Se desactiva la posición y se inicia el periodo de **cooldown de 7 días**.
+*   **Investor B** realiza un *Unstake* de su posición. Al ser un retiro temprano (antes de los 365 días):
+    *   Se le aplica la **penalización del 50%** sobre las nuevas recompensas acumuladas desde el último reclamo.
+    *   Se desactiva la posición y se inicia el periodo de **cooldown de 7 días**.
+
+#### [Paso 4] COOLDOWN WAIT & WITHDRAW (T = 13.5s)
+*   El test realiza un intento de retiro inmediato de fondos post-unstake, el cual **falla con el error `CooldownNotElapsed`** debido a que los 7 días de cooldown no han transcurrido.
+*   En entornos de producción o pruebas largas, una vez transcurridos los 7 días de cooldown, los inversionistas pueden retirar exitosamente su principal depositado más las recompensas acumuladas no penalizadas.
+
+---
+
 ## 🛡️ Seguridad y Estándares Técnicos
 
 Para garantizar la integridad y seguridad del protocolo de staking en la Solana Virtual Machine (SVM), se aplicarán los siguientes estándares rigurosamente:
@@ -172,20 +221,3 @@ Para garantizar la integridad y seguridad del protocolo de staking en la Solana 
     *   El código entregado pasará por una **auditoría externa de primer nivel** previa al despliegue en Mainnet. Todas las vulnerabilidades de severidad Media, Alta o Crítica serán resueltas.
 
 ---
-
-## 📅 Fases y Planificación del Desarrollo
-
-De acuerdo con el contrato de desarrollo firmado, el proyecto se divide en las siguientes etapas clave:
-
-*   **Hito 1: Inicio del Proyecto (Completado)**
-    *   Alineamiento técnico, firma de bases de contrato y preparación del repositorio de trabajo.
-*   **Hito 2: Entrega de Código y Despliegue Funcional en Devnet/Testnet (Plazo: 30 de junio de 2026)**
-    *   Desarrollo completo de los smart contracts del staking.
-    *   Desarrollo de scripts de despliegue y documentación técnica.
-    *   Creación de la suite de pruebas unitarias robustas en TypeScript (`tests/yeshua-staking.ts`).
-    *   Despliegue inicial exitoso en devnet/testnet de Solana para validación funcional del equipo de Project Yeshua.
-*   **Hito 3: Auditoría y Despliegue en Mainnet**
-    *   Soporte técnico y coordinación durante la auditoría externa.
-    *   Resolución de hallazgos reportados en la auditoría.
-    *   Despliegue definitivo de la versión auditada y asegurada en la red principal (Mainnet) de Solana.
-    *   15 días de soporte técnico de estabilización post-despliegue.
