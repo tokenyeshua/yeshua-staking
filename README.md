@@ -204,6 +204,41 @@ A continuación se detallan las métricas y los flujos exactos ejecutados en las
 *   El test realiza un intento de retiro inmediato de fondos post-unstake, el cual **falla con el error `CooldownNotElapsed`** debido a que los 7 días de cooldown no han transcurrido.
 *   En entornos de producción o pruebas largas, una vez transcurridos los 7 días de cooldown, los inversionistas pueden retirar exitosamente su principal depositado más las recompensas acumuladas no penalizadas.
 
+### ⚡ Configuración de Pruebas Rápidas (Rama: staking-fast)
+
+Para facilitar una validación funcional expedita del ciclo completo (incluyendo el retiro exitoso de capital y recompensas), se ha creado la rama de desarrollo rápido **`staking-fast`**.
+
+#### 🕒 Reducción de Tiempos
+En esta rama, los parámetros de tiempo de la configuración se modifican a nivel del contrato inteligente (`init_config.rs`) para simular periodos cortos en lugar de los tiempos de producción:
+
+| Parámetro | Tiempo en Producción (`dev`) | Tiempo en Pruebas Rápidas (`staking-fast`) |
+| :--- | :---: | :---: |
+| **Tier 1 Lock** | 30 días | **3 segundos** |
+| **Tier 2 Lock** | 90 días | **10 segundos** |
+| **Tier 3 Lock** | 180 días | **20 segundos** |
+| **Tier 4 Lock** | 365 días | **30 segundos** |
+| **Cooldown Period** | 7 días | **10 segundos** |
+
+#### 🛣️ Comportamiento y Métricas en `staking-fast`
+
+Cuando ejecutes la suite de pruebas bajo la rama `staking-fast`, el flujo se modifica de la siguiente manera y **todos los tests (incluyendo los de retiro exitoso) pasan al 100% (0 fallas)**:
+
+*   **Paso 1 (Stake):** Los inversionistas realizan sus depósitos de 1 YESHUA (A) y 3 YESHUA (B).
+*   **Paso 2 (Wait & Claim - T = 3.1s):**
+    *   La pausa de 3.1 segundos es **mayor** al periodo de bloqueo de Tier 1 (3s). Por lo tanto, el depósito de **Investor A** ha madurado (*on-time*). El depósito de **Investor B** en Tier 4 (30s) sigue bloqueado (*early*).
+    *   **Investor A** reclama **4 lamports** (su recompensa deja de acumularse al llegar a los 3s de madurez).
+    *   **Investor B** reclama **34 lamports** (o **45 lamports** si por latencia se calculan 4s enteros).
+*   **Paso 3 (Unstake - T = 3.2s):**
+    *   **Investor A** realiza el *Unstake* de su posición madura (Tier 1). Se procesa sin penalidades (0%). Comienza el cooldown de 10 segundos.
+    *   **Investor B** realiza el *Unstake* de su posición bloqueada (Tier 4). Se procesa con penalidad del 50% sobre los residuos acumulados desde el paso anterior. Comienza el cooldown de 10 segundos.
+*   **Paso 4 (Withdraw - T = 13.7s):**
+    *   El test realiza una pausa de **10.5 segundos** en Node.js.
+    *   Dado que el cooldown en `staking-fast` es de 10 segundos, **este tiempo ha expirado exitosamente**.
+    *   Las llamadas a `withdraw` de ambos usuarios **se ejecutan con éxito** y la suite de pruebas completa se aprueba con cero fallas.
+    *   **Saldos Finales Esperados Post-Retiro:**
+        *   *Investor A:* `10.000000004` (o `10.000000006`) YESHUA (recupera su 1 YESHUA de principal + 4/6 lamports de recompensa).
+        *   *Investor B:* `10.000000051` YESHUA (recupera sus 3 YESHUA de principal + 34 lamports reclamados anteriormente + 17 lamports acumulados remanentes penalizados).
+
 ---
 
 ## 🛡️ Seguridad y Estándares Técnicos
