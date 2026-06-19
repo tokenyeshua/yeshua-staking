@@ -745,78 +745,67 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       program.programId
     );
 
-    const balA_before = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
-    const balB_before = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+    // Verify both withdraws fail with CooldownNotElapsed on dev
+    try {
+      await program.methods
+        .withdraw()
+        .accounts({
+          investor: investorA.publicKey,
+          investorTokenAccount: investorATokenAccount,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPdaA,
+          stakePosition: stakePositionPdaA1,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .signers([investorA])
+        .rpc();
+      expect.fail("Withdraw A1 should have failed on dev due to 7 days cooldown");
+    } catch (err: any) {
+      expect(err.toString()).to.include("CooldownNotElapsed");
+      console.log("Withdraw A1 failed as expected with CooldownNotElapsed.");
+    }
 
-    // Withdraw A1 (Tier 1)
-    const txWithdrawA1 = await program.methods
-      .withdraw()
-      .accounts({
-        investor: investorA.publicKey,
-        investorTokenAccount: investorATokenAccount,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPdaA,
-        stakePosition: stakePositionPdaA1,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorA])
-      .rpc();
-    console.log("Withdraw Investor A Position 1 (Tier 1) signature:", txWithdrawA1);
-
-    // Withdraw B1 (Tier 4)
-    const txWithdrawB1 = await program.methods
-      .withdraw()
-      .accounts({
-        investor: investorB.publicKey,
-        investorTokenAccount: investorBTokenAccount,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPdaB,
-        stakePosition: stakePositionPdaB1,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorB])
-      .rpc();
-    console.log("Withdraw Investor B Position 1 (Tier 4) signature:", txWithdrawB1);
+    try {
+      await program.methods
+        .withdraw()
+        .accounts({
+          investor: investorB.publicKey,
+          investorTokenAccount: investorBTokenAccount,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPdaB,
+          stakePosition: stakePositionPdaB1,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .signers([investorB])
+        .rpc();
+      expect.fail("Withdraw B1 should have failed on dev due to 7 days cooldown");
+    } catch (err: any) {
+      expect(err.toString()).to.include("CooldownNotElapsed");
+      console.log("Withdraw B1 failed as expected with CooldownNotElapsed.");
+    }
 
     const balA_after = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
     const balB_after = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
 
-    const netA = new BN(balA_after).sub(new BN(balA_before));
-    const netB = new BN(balB_after).sub(new BN(balB_before));
+    console.log(`\n--- RESUMEN DE CAMBIOS DE BALANCE (WITHDRAW - FAILED EXPECTED) ---`);
+    console.log(`Investor A Balance: ${balA_after} lamports (No change)`);
+    console.log(`Investor B Balance: ${balB_after} lamports (No change)`);
 
-    console.log(`\n--- RESUMEN DE CAMBIOS DE BALANCE (WITHDRAW) ---`);
-    logTransferTable([
-      {
-        action: "Withdraw A1",
-        from: stakingVaultAddress.toBase58() + " & reward_vault",
-        to: investorATokenAccount.toBase58(),
-        amount: (netA.toNumber() / 1000000000).toFixed(9),
-        purpose: "Capital + rewards returned"
-      },
-      {
-        action: "Withdraw B1",
-        from: stakingVaultAddress.toBase58() + " & reward_vault",
-        to: investorBTokenAccount.toBase58(),
-        amount: (netB.toNumber() / 1000000000).toFixed(9),
-        purpose: "Capital + rewards returned"
-      }
-    ]);
+    await logBalances("FINAL STATE (POST-WITHDRAW - FAILED EXPECTED)");
 
-    await logBalances("FINAL STATE (POST-WITHDRAW)");
-
-    // Assert that the final balances match our calculations exactly:
-    // Investor A: Initial 10 YESHUA (10000000000) + claimedRewardsA
-    expect(Number(balA_after)).to.equal(10000000000 + claimedRewardsA);
-    // Investor B: Initial 10 YESHUA (10000000000) + claimedRewardsB + rewardsB1
-    expect(Number(balB_after)).to.equal(10000000000 + claimedRewardsB + rewardsB1);
+    // Assert that the final balances match our calculations before withdrawal (since it failed):
+    // Investor A: Initial 9.000000000 YESHUA (9000000000) + claimedRewardsA
+    expect(Number(balA_after)).to.equal(9000000000 + claimedRewardsA);
+    // Investor B: Initial 7.000000000 YESHUA (7000000000) + claimedRewardsB
+    expect(Number(balB_after)).to.equal(7000000000 + claimedRewardsB);
   });
 });
 
