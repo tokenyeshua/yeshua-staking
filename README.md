@@ -154,7 +154,87 @@ yeshua-staking/
 │               └── counter.rs
 └── tests/
     └── yeshua-staking.ts   # Suite de pruebas automatizadas en TypeScript
+
+---
+
+## 🛠️ Comandos de Desarrollo y Verificación
+
+Para trabajar en este repositorio, asegúrate de tener instalados **Rust**, **Solana CLI** y **Anchor**.
+
+### 1. Clonar e Instalar Dependencias
+Asegúrate de estar en el directorio `yeshua-staking-program/`:
+```bash
+cd yeshua-staking-program
+yarn install
 ```
+
+### 2. Compilar el Programa
+Asegúrate de estar en el directorio `yeshua-staking-program/` (donde se encuentra `Anchor.toml`). Para verificar la compilación y generar los tipos de TypeScript (IDL):
+```bash
+anchor build
+```
+
+### 3. Ejecutar Pruebas Automatizadas
+Desde la carpeta `yeshua-staking-program/`, ejecuta la suite de pruebas en Mocha/TypeScript:
+```bash
+anchor test
+```
+
+### 4. Generar Cliente Codama
+
+El proyecto utiliza **Codama** (anteriormente Kinobi) para generar clientes ligeros de JavaScript/TypeScript adaptados al estándar de Solana Web3.js v2.0.
+
+Para generar el cliente, ejecuta el siguiente comando desde el directorio `yeshua-staking-program`:
+```bash
+source ~/.nvm/nvm.sh && npx ts-node scripts/create-codama-client.ts
+```
+*(Nota: Si ya tienes `node` y `ts-node` en tu `PATH` global, puedes omitir la parte de `source ~/.nvm/nvm.sh` y ejecutar directamente `npx ts-node scripts/create-codama-client.ts`).*
+
+#### 🚨 Solución a Problemas Comunes de Compilación (Troubleshooting)
+
+Si al intentar ejecutar el script de generación del cliente de Codama te encuentras con errores de compilación similares a:
+- **`Cannot find module 'path' or its corresponding type declarations`** / **`Cannot find module 'fs'`**
+- **`Top-level 'await' expressions are only allowed when...`**
+- **`error TS2578: Unused '@ts-expect-error' directive.`**
+
+Sigue esta guía paso a paso para solucionarlos:
+
+1. **Instalar los tipos de Node.js**:
+   Asegúrate de tener instalados los tipos de Node en el proyecto como dependencia de desarrollo:
+   ```bash
+   yarn add -D @types/node
+   ```
+
+2. **Habilitar los tipos de Node en `tsconfig.json`**:
+   Abre [tsconfig.json](./yeshua-staking-program/tsconfig.json) y añade `"node"` al arreglo de `"types"` dentro de `compilerOptions`:
+   ```json
+   "compilerOptions": {
+     "types": [
+       "mocha",
+       "chai",
+       "node"
+     ]
+   }
+   ```
+
+3. **Envolver la ejecución en una función asíncrona (`main`)**:
+   Para evitar problemas de soporte de *Top-level await* en entornos CommonJS (estándar en Anchor), el script [create-codama-client.ts](./yeshua-staking-program/scripts/create-codama-client.ts) debe envolver sus llamadas asíncronas dentro de una función `main`:
+   ```typescript
+   const main = async () => {
+       const idl = await loadAnchorIDL();
+       const codama = createFromRoot(rootNodeFromAnchor(idl));
+       const generatedPath = path.join("dist", "js-client");
+       codama.accept(renderVisitor(generatedPath));
+   };
+
+   main().catch((error) => {
+       console.error(error);
+       process.exit(1);
+   });
+   ```
+
+4. **Remover directivas `@ts-expect-error` redundantes**:
+   Una vez que TypeScript tiene acceso a las declaraciones de tipos correctas y el archivo compila sin problemas, la directiva `// @ts-expect-error` que estuviera silenciando errores anteriores causará un error `TS2578 (Unused '@ts-expect-error' directive)`. Remueve el comentario para que compile limpiamente.
 
 ---
 
