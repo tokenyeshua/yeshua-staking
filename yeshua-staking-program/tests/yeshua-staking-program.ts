@@ -911,6 +911,240 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     expect(configState.isPaused).to.be.false;
     console.log("Staking program is successfully unpaused.");
   });
+
+  it("Auto-Compound: Toggle auto-compound preference and execute manual/auto compounding", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: AUTO-COMPOUND TEST`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Investor C stakes 1 YESHUA (Tier 1).`);
+    console.log(`  2. Verify auto_compound is false by default.`);
+    console.log(`  3. Investor C toggles auto_compound to true.`);
+    console.log(`  4. Wait 2 seconds for rewards to accrue.`);
+    console.log(`  5. Investor C calls compound().`);
+    console.log(`  6. Verify amount staked has increased and last_claimed_at updated.`);
+    console.log(`====================================================================\n`);
+
+    const investorC = anchor.web3.Keypair.generate();
+    const investorCTokenAccount = await faucet(investorC, 5 * 1000000000);
+
+    const [userPositionCounterPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorC.publicKey.toBuffer()],
+      program.programId
+    );
+
+    const [stakePositionPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorC.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    // 1. Stake 1 YESHUA
+    const txStakeC = await program.methods
+      .stake(new BN(1 * 1000000000), 1)
+      .accounts({
+        investor: investorC.publicKey,
+        investorTokenAccount: investorCTokenAccount,
+        stakingConfig: stakingConfigPda,
+        stakingVault: stakingVaultAddress,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorC])
+      .rpc();
+    console.log("Stake InvestorC Position 1 signature:", txStakeC);
+
+    // 2. Verify auto_compound is false
+    let positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    expect(positionState.autoCompound).to.be.false;
+    const initialAmount = positionState.amount.toNumber();
+    expect(initialAmount).to.equal(1 * 1000000000);
+
+    // 3. Toggle to true
+    const txToggleC = await program.methods
+      .toggleAutoCompound(true)
+      .accounts({
+        investor: investorC.publicKey,
+        stakingConfig: stakingConfigPda,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+      })
+      .signers([investorC])
+      .rpc();
+    console.log("Toggle auto-compound signature:", txToggleC);
+
+    positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    expect(positionState.autoCompound).to.be.true;
+    console.log("Auto-compound successfully toggled to true.");
+
+    // 4. Wait 2 seconds
+    console.log("Waiting 2 seconds to accumulate rewards...");
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    // 5. Execute compound
+    const txCompoundSig = await program.methods
+      .compound()
+      .accounts({
+        investor: investorC.publicKey,
+        stakingConfig: stakingConfigPda,
+        stakingVault: stakingVaultAddress,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorC])
+      .rpc();
+    console.log("Compound transaction signature:", txCompoundSig);
+
+    // 6. Verify amount has increased
+    positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    const postCompoundAmount = positionState.amount.toNumber();
+    console.log(`Initial Amount: ${initialAmount} lamports`);
+    console.log(`Post-Compound Amount: ${postCompoundAmount} lamports`);
+    expect(postCompoundAmount).to.be.greaterThan(initialAmount);
+  });
+
+  it("Auto-Compound: Sequential claim, compound, and claim to verify mathematical correctness", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: SEQUENTIAL CLAIM AND COMPOUND TEST`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Investor D stakes 1 YESHUA (Tier 1).`);
+    console.log(`  2. Wait 2 seconds and call claimRewards() to wallet.`);
+    console.log(`  3. Wait 2 seconds and call compound() to reinvest.`);
+    console.log(`  4. Wait 2 seconds and call claimRewards() again to wallet.`);
+    console.log(`  5. Verify balances and state correctness at each step.`);
+    console.log(`====================================================================\n`);
+
+    const investorD = anchor.web3.Keypair.generate();
+    const investorDTokenAccount = await faucet(investorD, 5 * 1000000000);
+
+    const [userPositionCounterPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorD.publicKey.toBuffer()],
+      program.programId
+    );
+
+    const [stakePositionPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorD.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    // 1. Stake 1 YESHUA
+    const txStakeD = await program.methods
+      .stake(new BN(1 * 1000000000), 1)
+      .accounts({
+        investor: investorD.publicKey,
+        investorTokenAccount: investorDTokenAccount,
+        stakingConfig: stakingConfigPda,
+        stakingVault: stakingVaultAddress,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorD])
+      .rpc();
+    console.log("Stake Investor D Position 1 signature:", txStakeD);
+
+    let initialWalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
+    console.log(`Initial Wallet Balance: ${initialWalletBal} lamports`);
+
+    // 2. Wait 2 seconds and claimRewards
+    console.log("Waiting 2 seconds before first claim...");
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    const txClaimD1 = await program.methods
+      .claimRewards()
+      .accounts({
+        investor: investorD.publicKey,
+        investorTokenAccount: investorDTokenAccount,
+        stakingConfig: stakingConfigPda,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorD])
+      .rpc();
+    console.log("Claim 1 signature:", txClaimD1);
+
+    let postClaim1WalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
+    console.log(`Wallet Balance after Claim 1: ${postClaim1WalletBal} lamports`);
+    expect(postClaim1WalletBal).to.be.greaterThan(initialWalletBal);
+
+    let positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    expect(positionState.amount.toNumber()).to.equal(1 * 1000000000); // Principal unchanged
+    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
+
+    // 3. Wait 2 seconds and compound
+    console.log("Waiting 2 seconds before compound...");
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    const txCompoundD = await program.methods
+      .compound()
+      .accounts({
+        investor: investorD.publicKey,
+        stakingConfig: stakingConfigPda,
+        stakingVault: stakingVaultAddress,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorD])
+      .rpc();
+    console.log("Compound transaction signature:", txCompoundD);
+
+    positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    const amountAfterCompound = positionState.amount.toNumber();
+    console.log(`Staked Amount after Compound: ${amountAfterCompound} lamports`);
+    expect(amountAfterCompound).to.be.greaterThan(1 * 1000000000);
+    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
+
+    // Wallet balance should be unchanged during compounding
+    let postCompoundWalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
+    console.log(`Wallet Balance after Compound: ${postCompoundWalletBal} lamports`);
+    expect(postCompoundWalletBal).to.equal(postClaim1WalletBal);
+
+    // 4. Wait 2 seconds and claimRewards again
+    console.log("Waiting 2 seconds before second claim...");
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    const txClaimD2 = await program.methods
+      .claimRewards()
+      .accounts({
+        investor: investorD.publicKey,
+        investorTokenAccount: investorDTokenAccount,
+        stakingConfig: stakingConfigPda,
+        rewardVault: rewardVaultAddress,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+        yeshuaMint: yeshuaMint,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+      })
+      .signers([investorD])
+      .rpc();
+    console.log("Claim 2 signature:", txClaimD2);
+
+    let postClaim2WalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
+    console.log(`Wallet Balance after Claim 2: ${postClaim2WalletBal} lamports`);
+    expect(postClaim2WalletBal).to.be.greaterThan(postCompoundWalletBal);
+
+    positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    expect(positionState.amount.toNumber()).to.equal(amountAfterCompound); // Staked principal unchanged during claim
+    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
+  });
 });
 
 

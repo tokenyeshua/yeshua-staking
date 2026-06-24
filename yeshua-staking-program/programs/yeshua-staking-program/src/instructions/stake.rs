@@ -34,6 +34,7 @@ pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
     stake_position.last_claimed_at = timestamp;
     stake_position.unstake_requested_at = 0;
     stake_position.index = current_index;
+    stake_position.auto_compound = false;
 
     //4. Transfer tokens
     let transfer_accounts = TransferChecked {

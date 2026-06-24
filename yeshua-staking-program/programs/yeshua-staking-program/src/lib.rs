@@ -34,4 +34,12 @@ pub mod yeshua_staking_program {
     pub fn toggle_pause(ctx: Context<TogglePause>, paused: bool) -> Result<()> {
         instructions::toggle_pause(ctx, paused)
     }
+
+    pub fn toggle_auto_compound(ctx: Context<ToggleAutoCompound>, auto_compound: bool) -> Result<()> {
+        instructions::toggle_auto_compound(ctx, auto_compound)
+    }
+
+    pub fn compound(ctx: Context<Compound>) -> Result<()> {
+        instructions::compound(ctx)
+    }
 }

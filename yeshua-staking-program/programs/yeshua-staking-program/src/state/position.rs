@@ -13,6 +13,7 @@ pub struct StakePosition {
     pub last_claimed_at: i64,
     pub unstake_requested_at: i64,
     pub index: u32,
+    pub auto_compound: bool,
 }
 
 impl StakePosition {
