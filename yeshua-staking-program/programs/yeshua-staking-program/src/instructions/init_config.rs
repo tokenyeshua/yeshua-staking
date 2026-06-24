@@ -10,23 +10,23 @@ use anchor_spl::{
 pub const TIER_LIST: &[Tier] = &[
     Tier {
         id: 1,
-        lock_period: 30 * 24 * 60 * 60, // 30 días en segundos (2,592,000)
-        apy: 5,
+        lock_period: 30 * 24 * 60 * 60, // 30 días
+        apy: 27770,                     // 2.777% APY
     },
     Tier {
         id: 2,
-        lock_period: 90 * 24 * 60 * 60, // 90 días en segundos (7,776,000)
-        apy: 8,
+        lock_period: 90 * 24 * 60 * 60, // 90 días
+        apy: 36101,                     // 3.6101% APY
     },
     Tier {
         id: 3,
-        lock_period: 180 * 24 * 60 * 60, // 180 días en segundos (15,552,000)
-        apy: 10,
+        lock_period: 180 * 24 * 60 * 60, // 180 días
+        apy: 41655,                     // 4.1655% APY
     },
     Tier {
         id: 4,
-        lock_period: 365 * 24 * 60 * 60, // 365 días en segundos (31,536,000)
-        apy: 12,
+        lock_period: 365 * 24 * 60 * 60, // 365 días
+        apy: 49986,                     // 4.9986% APY (Techo absoluto)
     },
 ];
 

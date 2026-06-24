@@ -17,7 +17,7 @@ pub struct StakePosition {
 }
 
 impl StakePosition {
-    pub fn calculate_pending_rewards(&self, current_time: i64, apy: u8) -> Result<u64> {
+    pub fn calculate_pending_rewards(&self, current_time: i64, apy: u16) -> Result<u64> {
         let calculation_end_time = std::cmp::min(current_time, self.lock_end);
         let elapsed_time = if calculation_end_time > self.last_claimed_at {
             calculation_end_time.checked_sub(self.last_claimed_at).unwrap_or(0) as u64
@@ -33,7 +33,7 @@ impl StakePosition {
             .checked_mul(apy as u128).ok_or(error!(crate::errors::ErrorCode::MathOverflow))?
             .checked_mul(elapsed_time as u128).ok_or(error!(crate::errors::ErrorCode::MathOverflow))?;
 
-        let denominator = 3153600000u128; // 365 * 24 * 3600 * 100
+        let denominator = 31536000000000u128; // 365 * 24 * 3600 * 1000000 (precisión de 4 decimales)
 
         let pending = numerator
             .checked_div(denominator)
