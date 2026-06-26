@@ -115,19 +115,19 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
 🛤️ STEP-BY-STEP ROUTE & EXPECTED EARNINGS (PRODUCTION / DEV BRANCH):
 
   [Step 1] STAKE (T = 0s)
-    • Investor A stakes 1 YESHUA in Tier 1 (APY: 5%, Lock: 30 days).
-      - Expected Gain if held to maturity: 4,109,589 lamports
-    • Investor B stakes 3 YESHUA in Tier 4 (APY: 12%, Lock: 365 days).
-      - Expected Gain: 17 lamports (Will be early-unstaked after 3s, applying 50% penalty)
+    • Investor A stakes 1 YESHUA in Tier 1 (APY: 2.777%, Lock: 30 days).
+      - Expected Gain if held to maturity: 2,282,465 lamports
+    • Investor B stakes 3 YESHUA in Tier 4 (APY: 4.9986%, Lock: 365 days).
+      - Expected Gain: 7 lamports (Will be early-unstaked after 3s, applying 50% penalty)
 
   [Step 2] WAIT & CLAIM (T = 3.1s)
     • Wait 3 seconds. Since all tiers are locked, all positions remain locked (Early).
     • Investor A claims rewards on Tier 1 (Position 0).
-      - Expected Claimed Reward: Minimum 4 lamports (subject to block time variance, e.g. 4-6 lamports)
-      - Investor A ATA New Balance: ~7.000000004 to 7.000000006 YESHUA
+      - Expected Claimed Reward: Minimum 2 lamports (subject to block time variance, e.g. 2-3 lamports)
+      - Investor A ATA New Balance: ~9.000000002 to 9.000000003 YESHUA
     • Investor B claims rewards on Tier 4 (Position 0).
-      - Expected Claimed Reward: Minimum 34 lamports (subject to block time variance, e.g. 34-45 lamports)
-      - Investor B ATA New Balance: ~7.000000034 to 7.000000045 YESHUA
+      - Expected Claimed Reward: Minimum 14 lamports (subject to block time variance, e.g. 14-19 lamports)
+      - Investor B ATA New Balance: ~7.000000014 to 7.000000019 YESHUA
 
   [Step 3] UNSTAKE (T = 3.2s)
     • Investor A unstakes Tier 1 (Early - lock is 30 days):
@@ -136,7 +136,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     • Investor B unstakes Tier 4 (Early - lock is 365 days):
       - Penalty: 50% early penalty
       - Cooldown: 7 days starts
-      - Expected reward to retrieve later: 17 lamports (originally 34 lamports, 17 lamports penalized)
+      - Expected reward to retrieve later: 7 lamports (originally 14 lamports, 7 lamports penalized)
 
   [Step 4] COOLDOWN WAIT & WITHDRAW (T = 13.5s)
     • Wait 10 seconds. Cooldown of 7 days has NOT expired.
@@ -372,11 +372,11 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`  1. Investor A stakes 1.000000000 YESHUA (1,000,000,000 lamports) in Tier 1 (30 days lock)`);
     console.log(`     - Current Balance: ${(Number(balA_before) / 1e9).toFixed(9)} YESHUA`);
     console.log(`     - Expected balance change: -1.000000000 YESHUA`);
-    console.log(`     - Expected earnings at maturity (30 days): 4,109,589 lamports`);
+    console.log(`     - Expected earnings at maturity (30 days): 2,282,465 lamports`);
     console.log(`  2. Investor B stakes 3.000000000 YESHUA (3,000,000,000 lamports) in Tier 4 (365 days lock)`);
     console.log(`     - Current Balance: ${(Number(balB_before) / 1e9).toFixed(9)} YESHUA`);
     console.log(`     - Expected balance change: -3.000000000 YESHUA`);
-    console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 17 lamports`);
+    console.log(`     - Expected earnings (early unstake after 3s, 50% penalty): 7 lamports`);
     console.log(`====================================================================\n`);
 
     // Investor A Position 1 (Tier 1, 1 YESHUA)
@@ -462,9 +462,9 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`Route/Steps:`);
     console.log(`  1. Wait 3 seconds. Tier 1 & Tier 4 lock periods will NOT expire.`);
     console.log(`  2. Investor A claims intermediate rewards from Tier 1 (Position 0).`);
-    console.log(`     - Expected Claimed Reward: Minimum 4 lamports (subject to timing variance, e.g. 4-6 lamports)`);
+    console.log(`     - Expected Claimed Reward: Minimum 2 lamports (subject to timing variance, e.g. 2-3 lamports)`);
     console.log(`  3. Investor B claims intermediate rewards from Tier 4 (Position 0).`);
-    console.log(`     - Expected Claimed Reward: Minimum 34 lamports (subject to timing variance, e.g. 34-45 lamports)`);
+    console.log(`     - Expected Claimed Reward: Minimum 14 lamports (subject to timing variance, e.g. 14-19 lamports)`);
     console.log(`====================================================================\n`);
 
     // Wait 3 seconds
@@ -585,7 +585,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`     - Cooldown of 7 days begins.`);
     console.log(`  2. Investor B unstakes Tier 4 (Position 0) - Early:`);
     console.log(`     - Lock period of 365 days has NOT expired (elapsed: ~3.2s < 365 days).`);
-    console.log(`     - APY: 12%`);
+    console.log(`     - APY: 4.9986%`);
     console.log(`     - Penalty: 50% early unstake penalty.`);
     console.log(`     - Cooldown of 7 days begins.`);
     console.log(`====================================================================\n`);

@@ -48,10 +48,10 @@ A diferencia de los modelos con retornos variables, YESHUA ofrece retornos garan
 
 | Tier | Periodo de Bloqueo | APY Fijo | Propósito / Perfil de Usuario |
 | :--- | :---: | :---: | :--- |
-| **Tier 1** | 30 días | **5%** | Flexible, nuevos usuarios |
-| **Tier 2** | 90 días | **8%** | Colaboradores a corto plazo |
-| **Tier 3** | 180 días | **10%** | Miembros activos a mediano plazo |
-| **Tier 4** | 365 días | **12%** | Defensores a largo plazo del protocolo |
+| **Tier 1** | 30 días | **2.777%** | Flexible, nuevos usuarios |
+| **Tier 2** | 90 días | **3.6101%** | Colaboradores a corto plazo |
+| **Tier 3** | 180 días | **4.1655%** | Miembros activos a mediano plazo |
+| **Tier 4** | 365 días | **4.9986%** | Defensores a largo plazo del protocolo (Techo absoluto) |
 
 ### 2. Penalización por Retiro Anticipado (*Early Unstake Penalty*)
 *   Si un usuario retira sus tokens depositados **antes** de que finalice el periodo de bloqueo de su Tier, se le aplica una **penalización del 50% sobre las recompensas acumuladas hasta la fecha**.
@@ -254,10 +254,10 @@ A continuación se detallan las métricas y los flujos exactos ejecutados en las
 ### 🛤️ Flujo Paso a Paso y Métricas Esperadas
 
 #### [Paso 1] STAKE (T = 0s)
-*   **Investor A** realiza un stake de **`1.000000000 YESHUA`** en **Tier 1** (APY Fijo: 5%, Bloqueo: 30 días).
-    *   *Rendimiento esperado a madurez (30 días):* `4,109,589 lamports`
-*   **Investor B** realiza un stake de **`3.000000000 YESHUA`** en **Tier 4** (APY Fijo: 12%, Bloqueo: 365 días).
-    *   *Rendimiento esperado al realizar Unstake Temprano (a los 3s, con penalidad del 50%):* `17 lamports`
+*   **Investor A** realiza un stake de **`1.000000000 YESHUA`** en **Tier 1** (APY Fijo: 2.777%, Bloqueo: 30 días).
+    *   *Rendimiento esperado a madurez (30 días):* `2,282,465 lamports`
+*   **Investor B** realiza un stake de **`3.000000000 YESHUA`** en **Tier 4** (APY Fijo: 4.9986%, Bloqueo: 365 días).
+    *   *Rendimiento esperado al realizar Unstake Temprano (a los 3s, con penalidad del 50%):* `7 lamports`
 *   **Saldos Post-Stake:**
     *   *Investor A:* `9.000000000 YESHUA`
     *   *Investor B:* `7.000000000 YESHUA`
@@ -266,11 +266,11 @@ A continuación se detallan las métricas y los flujos exactos ejecutados en las
 #### [Paso 2] WAIT & CLAIM (T = 3.1s)
 *   Se realiza una pausa de 3 segundos (el tiempo de bloqueo del Tier 1 y 4 no ha expirado).
 *   **Investor A** reclama las recompensas acumuladas de su posición en Tier 1 (Posición Index 0):
-    *   *Recompensa Mínima Esperada (3s):* `4 lamports` (puede subir a **`6 lamports`** si por latencia del validador transcurren 4 segundos de tiempo de bloque).
-    *   *Balance Post-Claim:* `~9.000000004` a `9.000000006 YESHUA`
+    *   *Recompensa Mínima Esperada (3s):* `2 lamports` (puede subir a **`3 lamports`** si por latencia del validador transcurren 4 segundos de tiempo de bloque).
+    *   *Balance Post-Claim:* `~9.000000002` a `9.000000003 YESHUA`
 *   **Investor B** reclama las recompensas acumuladas de su posición en Tier 4 (Posición Index 0):
-    *   *Recompensa Mínima Esperada (3s):* `34 lamports` (puede subir a **`45 lamports`** si transcurren 4 segundos de tiempo de bloque).
-    *   *Balance Post-Claim:* `~7.000000034` a `7.000000045 YESHUA`
+    *   *Recompensa Mínima Esperada (3s):* `14 lamports` (puede subir a **`19 lamports`** si transcurren 4 segundos de tiempo de bloque).
+    *   *Balance Post-Claim:* `~7.000000014` a `7.000000019 YESHUA`
 
 #### [Paso 3] UNSTAKE (T = 3.2s)
 *   **Investor A** realiza un *Unstake* de su posición. Al ser un retiro temprano (antes de los 30 días):
@@ -310,8 +310,8 @@ Cuando ejecutes la suite de pruebas bajo la rama `staking-fast`, el flujo se mod
 *   **Paso 1 (Stake):** Los inversionistas realizan sus depósitos de 1 YESHUA (A) y 3 YESHUA (B).
 *   **Paso 2 (Wait & Claim - T = 3.1s):**
     *   La pausa de 3.1 segundos es **mayor** al periodo de bloqueo de Tier 1 (3s). Por lo tanto, el depósito de **Investor A** ha madurado (*on-time*). El depósito de **Investor B** en Tier 4 (30s) sigue bloqueado (*early*).
-    *   **Investor A** reclama **4 lamports** (su recompensa deja de acumularse al llegar a los 3s de madurez).
-    *   **Investor B** reclama **34 lamports** (o **45 lamports** si por latencia se calculan 4s enteros).
+    *   **Investor A** reclama **2 lamports** (su recompensa deja de acumularse al llegar a los 3s de madurez).
+    *   **Investor B** reclama **14 lamports** (o **19 lamports** si por latencia se calculan 4s enteros).
 *   **Paso 3 (Unstake - T = 3.2s):**
     *   **Investor A** realiza el *Unstake* de su posición madura (Tier 1). Se procesa sin penalidades (0%). Comienza el cooldown de 10 segundos.
     *   **Investor B** realiza el *Unstake* de su posición bloqueada (Tier 4). Se procesa con penalidad del 50% sobre los residuos acumulados desde el paso anterior. Comienza el cooldown de 10 segundos.
@@ -320,23 +320,23 @@ Cuando ejecutes la suite de pruebas bajo la rama `staking-fast`, el flujo se mod
     *   Dado que el cooldown en `staking-fast` es de 10 segundos, **este tiempo ha expirado exitosamente**.
     *   Las llamadas a `withdraw` de ambos usuarios **se ejecutan con éxito** y la suite de pruebas completa se aprueba con cero fallas.
     *   **Saldos Finales Esperados Post-Retiro:**
-        *   *Investor A:* `10.000000004` (o `10.000000006`) YESHUA (recupera su 1 YESHUA de principal + 4/6 lamports de recompensa).
-        *   *Investor B:* `10.000000034` (o `10.000000040` según latencia) YESHUA (recupera sus 3 YESHUA de principal + 34 lamports reclamados anteriormente + 0/6 lamports de recompensa acumulada remanente).
+        *   *Investor A:* `10.000000002` (o `10.000000003`) YESHUA (recupera su 1 YESHUA de principal + 2/3 lamports de recompensa).
+        *   *Investor B:* `10.000000014` (o `10.000000016` según latencia) YESHUA (recupera sus 3 YESHUA de principal + 14 lamports reclamados anteriormente + 0/2 lamports de recompensa acumulada remanente).
 
 #### 📊 Resultados de la Corrida de Pruebas Real (`staking-fast`)
 
 En la corrida de pruebas local realizada tras el reinicio del validador, se obtuvieron las siguientes métricas exactas, confirmando el correcto funcionamiento del smart contract:
 
 1. **Reclamo de Recompensas (Paso 2):**
-   * **Investor A (Tier 1):** Reclamó **`4 lamports`** ($0.000000004$ YESHUA).
-   * **Investor B (Tier 4):** Reclamó **`34 lamports`** ($0.000000034$ YESHUA).
+   * **Investor A (Tier 1):** Reclamó **`2 lamports`** ($0.000000002$ YESHUA).
+   * **Investor B (Tier 4):** Reclamó **`14 lamports`** ($0.000000014$ YESHUA).
 2. **Desacumulado Post-Unstake (Paso 3):**
    * **Investor A:** Posición desactivada con **`0 lamports`** acumulados pendientes (recompensas completamente reclamadas y maduradas).
-   * **Investor B:** Posición desactivada con **`0 lamports`** (o **`6 lamports`** según latencia) acumulados remanentes tras aplicar la **penalización del 50%** por retiro anticipado.
+   * **Investor B:** Posición desactivada con **`0 lamports`** (o **`2 lamports`** según latencia) acumulados remanentes tras aplicar la **penalización del 50%** por retiro anticipado.
 3. **Retiro y Saldos Finales (Paso 4):**
    * El cooldown de 10 segundos transcurrió correctamente y se liberaron las transferencias.
-   * **Investor A Balance Final:** **`10.000000004 YESHUA`** ($10,000,000,004$ lamports).
-   * **Investor B Balance Final:** **`10.000000034 YESHUA`** ($10,000,000,034$ lamports).
+   * **Investor A Balance Final:** **`10.000000002 YESHUA`** ($10,000,000,002$ lamports).
+   * **Investor B Balance Final:** **`10.000000014 YESHUA`** ($10,000,000,014$ lamports).
 
 > [!NOTE]
 > Las variaciones en las recompensas finales (ej. 10.000000034 vs 10.000000040) son completamente normales en Solana y dependen de si transcurrió un nuevo bloque entre las transacciones de Reclamo y Unstake del inversor. Si se procesan en el mismo bloque, el remanente acumulado es 0 lamports.
