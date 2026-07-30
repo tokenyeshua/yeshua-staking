@@ -4,12 +4,12 @@ use anchor_lang::prelude::*;
 #[account]
 #[derive(InitSpace)]
 pub struct StakingConfig {
-    pub admin: Pubkey, // Wallet / Multisig con autoridad para modificar la configuración
-    pub yeshua_mint: Pubkey, // Mint del token $YESHUA
-    pub staking_vault: Pubkey, // Bóveda PDA que almacena los tokens en custodia
-    pub early_unstake_penalty_pct: u16, // Penalización por salida temprana en base points (ej: 5000 para 50%)
-    pub cooldown_period: i64,           // Periodo de cooldown en segundos (ej: 7 días = 604800)
-    pub is_paused: bool,                // Interruptor de emergencia (circuit breaker)
+    pub admin: Pubkey, // Wallet / Multisig with authority to modify configuration
+    pub yeshua_mint: Pubkey, // $YESHUA token Mint
+    pub staking_vault: Pubkey, // PDA vault storing tokens in custody
+    pub early_unstake_penalty_pct: u16, // Early unstake penalty in basis points (e.g. 5000 for 50%)
+    pub cooldown_period: i64,           // Cooldown period in seconds (e.g. 7 days = 604800)
+    pub is_paused: bool,                // Emergency switch (circuit breaker)
     #[max_len(4)]
     pub tier_list: Vec<Tier>,
     pub bump: u8,

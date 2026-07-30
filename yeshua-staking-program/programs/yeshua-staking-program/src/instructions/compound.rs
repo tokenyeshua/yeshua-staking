@@ -21,7 +21,7 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
         ErrorCode::PositionCompoundInactive
     );
 
-    // 1. Obtener APY del tier
+    // 1. Get tier APY
     let tier_selected = ctx
         .accounts
         .staking_config
@@ -30,7 +30,7 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
         .find(|t| t.id == stake_position.tier)
         .ok_or(error!(ErrorCode::InvalidTier))?;
 
-    // 2. Calcular rewards acumulados
+    // 2. Calculate accumulated rewards
     let pending_rewards =
         stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?;
     let total_to_compound = stake_position
@@ -42,7 +42,7 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
         return Ok(());
     }
 
-    // 3. Modificar la posición (sumar rewards al principal y resetear acumulador)
+    // 3. Modify position (add rewards to principal and reset accumulator)
     stake_position.amount = stake_position
         .amount
         .checked_add(total_to_compound)
@@ -50,7 +50,7 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
     stake_position.rewards_accumulated = 0;
     stake_position.last_claimed_at = std::cmp::min(current_time, stake_position.lock_end);
 
-    // 4. Transferir tokens de recompensa del reward_vault al staking_vault
+    // 4. Transfer reward tokens from reward_vault to staking_vault
     let transfer_accounts = TransferChecked {
         from: ctx.accounts.reward_vault.to_account_info(),
         mint: ctx.accounts.yeshua_mint.to_account_info(),
@@ -75,7 +75,7 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
 #[derive(Accounts)]
 pub struct Compound<'info> {
     #[account(mut)]
-    pub investor: Signer<'info>, // El inversor siempre firma y paga la transacción
+    pub investor: Signer<'info>, // Investor always signs and pays transaction fee
 
     #[account(seeds = [b"staking_config"], bump = staking_config.bump)]
     pub staking_config: Account<'info, StakingConfig>,

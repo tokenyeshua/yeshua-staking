@@ -468,7 +468,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`====================================================================\n`);
 
     // Wait 3 seconds
-    console.log("Esperando 3 segundos...");
+    console.log("Waiting 3 seconds...");
     await new Promise((resolve) => setTimeout(resolve, 3100));
 
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -510,7 +510,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     const balAfter = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
     const diff = new BN(balAfter).sub(new BN(balBefore));
     claimedRewardsA = diff.toNumber();
-    console.log(`Recompensas de Tier 1 reclamadas: ${diff.toString()} lamports`);
+    console.log(`Tier 1 rewards claimed: ${diff.toString()} lamports`);
     expect(diff.toNumber()).to.be.greaterThan(0);
 
     // Investor B Position 1 (Tier 4, 3 YESHUA)
@@ -551,7 +551,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     const balAfterB = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
     const diffB = new BN(balAfterB).sub(new BN(balBeforeB));
     claimedRewardsB = diffB.toNumber();
-    console.log(`Recompensas de Tier 4 reclamadas: ${diffB.toString()} lamports`);
+    console.log(`Tier 4 rewards claimed: ${diffB.toString()} lamports`);
     expect(diffB.toNumber()).to.be.greaterThan(0);
 
     logTransferTable([
@@ -717,7 +717,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         console.log("Failed withdraw transaction signature:", txSig);
       }
       expect(err.toString()).to.include("CooldownNotElapsed");
-      console.log("El retiro falló como se esperaba porque el cooldown no ha transcurrido.");
+      console.log("Withdraw failed as expected because cooldown period has not elapsed.");
     }
   });
 
@@ -732,7 +732,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`  -> Note: These transactions will FAIL because 7 days are required!`);
     console.log(`====================================================================\n`);
 
-    console.log("Esperando 10 segundos (insuficiente para cooldown de 7 días)...");
+    console.log("Waiting 10 seconds (insufficient for 7-day cooldown)...");
     await new Promise((resolve) => setTimeout(resolve, 10500));
 
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -815,7 +815,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     const balA_after = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
     const balB_after = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
 
-    console.log(`\n--- RESUMEN DE CAMBIOS DE BALANCE (WITHDRAW - FAILED EXPECTED) ---`);
+    console.log(`\n--- BALANCE CHANGE SUMMARY (WITHDRAW - FAILED EXPECTED) ---`);
     console.log(`Investor A Balance: ${balA_after} lamports (No change)`);
     console.log(`Investor B Balance: ${balB_after} lamports (No change)`);
 
