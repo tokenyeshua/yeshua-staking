@@ -962,6 +962,34 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     const initialAmount = positionState.amount.toNumber();
     expect(initialAmount).to.equal(1 * 1000000000);
 
+    // 2b. Verify compound fails when auto_compound is false
+    try {
+      const tx = await program.methods
+        .compound()
+        .accounts({
+          investor: investorC.publicKey,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .signers([investorC])
+        .rpc();
+      console.log("Unexpected successful compound transaction signature:", tx);
+      expect.fail("Compound should have failed because auto_compound is false");
+    } catch (err: any) {
+      const txSig = err.signature || err.txid;
+      if (txSig) {
+        console.log("Failed compound transaction signature:", txSig);
+      }
+      expect(err.toString()).to.include("PositionCompoundInactive");
+      console.log("Compound failed as expected with PositionCompoundInactive error.");
+    }
+
     // 3. Toggle to true
     const txToggleC = await program.methods
       .toggleAutoCompound(true)
@@ -1051,6 +1079,19 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       .signers([investorD])
       .rpc();
     console.log("Stake Investor D Position 1 signature:", txStakeD);
+
+    // Toggle auto-compound to true so Investor D can execute compound()
+    const txToggleD = await program.methods
+      .toggleAutoCompound(true)
+      .accounts({
+        investor: investorD.publicKey,
+        stakingConfig: stakingConfigPda,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+      })
+      .signers([investorD])
+      .rpc();
+    console.log("Toggle auto-compound Investor D signature:", txToggleD);
 
     let initialWalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
     console.log(`Initial Wallet Balance: ${initialWalletBal} lamports`);

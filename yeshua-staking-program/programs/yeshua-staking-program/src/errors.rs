@@ -2,18 +2,20 @@ use anchor_lang::prelude::*;
 
 #[error_code]
 pub enum ErrorCode {
-    #[msg("Tier solicitado no existe.")]
+    #[msg("Requested tier does not exist.")]
     InvalidTier,
-    #[msg("Desbordamiento matemático en el contador.")]
+    #[msg("Math overflow in counter.")]
     MathOverflow,
-    #[msg("La posición ya se encuentra inactiva.")]
+    #[msg("Position is already inactive.")]
     PositionAlreadyInactive,
-    #[msg("La posición sigue activa, requiere realizar unstake primero.")]
+    #[msg("Position is still active, unstake is required first.")]
     PositionStillActive,
-    #[msg("El periodo de cooldown de 7 días no ha finalizado.")]
+    #[msg("Position does not have auto-compound active.")]
+    PositionCompoundInactive,
+    #[msg("The 7-day cooldown period has not elapsed.")]
     CooldownNotElapsed,
-    #[msg("El programa de staking se encuentra pausado.")]
+    #[msg("Staking program is currently paused.")]
     ProgramPaused,
-    #[msg("No autorizado para realizar esta acción.")]
+    #[msg("Unauthorized to perform this action.")]
     Unauthorized,
 }

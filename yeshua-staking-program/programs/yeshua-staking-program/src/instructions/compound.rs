@@ -8,11 +8,18 @@ use anchor_spl::{
 };
 
 pub fn compound(ctx: Context<Compound>) -> Result<()> {
-    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+    require!(
+        !ctx.accounts.staking_config.is_paused,
+        ErrorCode::ProgramPaused
+    );
 
     let current_time = Clock::get()?.unix_timestamp;
     let stake_position = &mut ctx.accounts.stake_position;
     require!(stake_position.is_active, ErrorCode::PositionAlreadyInactive);
+    require!(
+        stake_position.auto_compound,
+        ErrorCode::PositionCompoundInactive
+    );
 
     // 1. Obtener APY del tier
     let tier_selected = ctx
@@ -24,7 +31,8 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
         .ok_or(error!(ErrorCode::InvalidTier))?;
 
     // 2. Calcular rewards acumulados
-    let pending_rewards = stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?;
+    let pending_rewards =
+        stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?;
     let total_to_compound = stake_position
         .rewards_accumulated
         .checked_add(pending_rewards)
@@ -55,7 +63,11 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
 
     let cpi_ctx = CpiContext::new_with_signer(cpi_program, transfer_accounts, signer_seeds);
-    token_interface::transfer_checked(cpi_ctx, total_to_compound, ctx.accounts.yeshua_mint.decimals)?;
+    token_interface::transfer_checked(
+        cpi_ctx,
+        total_to_compound,
+        ctx.accounts.yeshua_mint.decimals,
+    )?;
 
     Ok(())
 }
