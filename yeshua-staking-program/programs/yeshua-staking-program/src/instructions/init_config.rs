@@ -7,6 +7,9 @@ use anchor_spl::{
     token_interface::{Mint, TokenAccount},
 };
 
+use crate::errors::ErrorCode;
+use crate::constants::ADMIN_PUBKEY;
+
 pub const TIER_LIST: &[Tier] = &[
     Tier {
         id: 1,
@@ -46,7 +49,7 @@ pub fn init_config(ctx: Context<InitConfig>) -> Result<()> {
 
 #[derive(Accounts)]
 pub struct InitConfig<'info> {
-    #[account(mut)]
+#[account(mut, constraint = admin.key() == ADMIN_PUBKEY @ ErrorCode::UnauthorizedAdmin)]
     pub admin: Signer<'info>,
     #[account(init, payer = admin, space = 8 + StakingConfig::INIT_SPACE, seeds = [b"staking_config"], bump )]
     pub staking_config: Account<'info, StakingConfig>,

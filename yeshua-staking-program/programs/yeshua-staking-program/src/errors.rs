@@ -18,4 +18,6 @@ pub enum ErrorCode {
     ProgramPaused,
     #[msg("Unauthorized to perform this action.")]
     Unauthorized,
+    #[msg("Only authorized admin can perform this action.")]
+    UnauthorizedAdmin,
 }

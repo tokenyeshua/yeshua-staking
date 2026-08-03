@@ -3,6 +3,7 @@ pub mod state;
 
 use anchor_lang::prelude::*;
 use instructions::*;
+pub mod constants;
 pub mod errors;
 
 declare_id!("EzM882qdtv2yhFAqvjDMGVdLmjdk9jXJqG1hKgZ45Ke5");
@@ -35,7 +36,10 @@ pub mod yeshua_staking_program {
         instructions::toggle_pause(ctx, paused)
     }
 
-    pub fn toggle_auto_compound(ctx: Context<ToggleAutoCompound>, auto_compound: bool) -> Result<()> {
+    pub fn toggle_auto_compound(
+        ctx: Context<ToggleAutoCompound>,
+        auto_compound: bool,
+    ) -> Result<()> {
         instructions::toggle_auto_compound(ctx, auto_compound)
     }
 
