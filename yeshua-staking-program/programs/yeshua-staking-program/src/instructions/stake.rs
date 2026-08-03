@@ -64,13 +64,20 @@ pub struct Stake<'info> {
         associated_token::token_program = token_program,
     )]
     pub investor_token_account: InterfaceAccount<'info, TokenAccount>,
-    #[account(mut, seeds = [b"staking_config"], bump )]
+    #[account(
+        mut,
+        seeds = [b"staking_config"],
+        bump,
+        has_one = yeshua_mint @ ErrorCode::WrongYeshuaMint,
+        has_one = staking_vault @ ErrorCode::UnauthorizedStakingVault,
+    )]   
     pub staking_config: Account<'info, StakingConfig>,
     #[account(
         mut,
         associated_token::mint = yeshua_mint,
         associated_token::authority = staking_config,
         associated_token::token_program = token_program,
+        address = staking_config.staking_vault @ ErrorCode::UnauthorizedStakingVault,
     )]
     pub staking_vault: InterfaceAccount<'info, TokenAccount>,
     #[account(         
@@ -89,6 +96,7 @@ pub struct Stake<'info> {
         bump                                                                                                                                                                               
     )]                                                                                                                                                                                     
     pub stake_position: Account<'info, StakePosition>,
+    #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
 
     pub token_program: Program<'info, Token2022>,

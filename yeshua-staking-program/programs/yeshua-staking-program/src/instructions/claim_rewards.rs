@@ -8,7 +8,10 @@ use anchor_spl::{
 };
 
 pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
-    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+    require!(
+        !ctx.accounts.staking_config.is_paused,
+        ErrorCode::ProgramPaused
+    );
 
     let current_time = Clock::get()?.unix_timestamp;
 
@@ -103,6 +106,7 @@ pub struct ClaimRewards<'info> {
     )]
     pub stake_position: Account<'info, StakePosition>,
 
+    #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,

@@ -20,4 +20,8 @@ pub enum ErrorCode {
     Unauthorized,
     #[msg("Only authorized admin can perform this action.")]
     UnauthorizedAdmin,
+    #[msg("Invalid token mint provided.")]
+    WrongYeshuaMint,
+    #[msg("Invalid staking vault provided.")]
+    UnauthorizedStakingVault,
 }

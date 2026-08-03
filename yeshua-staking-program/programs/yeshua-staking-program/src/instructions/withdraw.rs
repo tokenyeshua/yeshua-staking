@@ -8,7 +8,10 @@ use anchor_spl::{
 };
 
 pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
-    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+    require!(
+        !ctx.accounts.staking_config.is_paused,
+        ErrorCode::ProgramPaused
+    );
 
     let current_time = Clock::get()?.unix_timestamp;
     let stake_position = &ctx.accounts.stake_position;
@@ -21,7 +24,10 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
         .checked_sub(stake_position.unstake_requested_at)
         .ok_or(error!(ErrorCode::MathOverflow))?;
 
-    require!(elapsed >= ctx.accounts.staking_config.cooldown_period, ErrorCode::CooldownNotElapsed);
+    require!(
+        elapsed >= ctx.accounts.staking_config.cooldown_period,
+        ErrorCode::CooldownNotElapsed
+    );
 
     let staking_config_bump = ctx.accounts.staking_config.bump;
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
@@ -48,7 +54,8 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
     // 4. Transfer accumulated rewards from reward_vault to investor if any (with safe check for principal protection)
     if stake_position.rewards_accumulated > 0 {
         let reward_vault_balance = ctx.accounts.reward_vault.amount;
-        let rewards_to_transfer = std::cmp::min(stake_position.rewards_accumulated, reward_vault_balance);
+        let rewards_to_transfer =
+            std::cmp::min(stake_position.rewards_accumulated, reward_vault_balance);
 
         if rewards_to_transfer < stake_position.rewards_accumulated {
             msg!(
@@ -99,6 +106,7 @@ pub struct Withdraw<'info> {
         associated_token::mint = yeshua_mint,
         associated_token::authority = staking_config,
         associated_token::token_program = token_program,
+        address = staking_config.staking_vault @ ErrorCode::UnauthorizedStakingVault,
     )]
     pub staking_vault: InterfaceAccount<'info, TokenAccount>,
 
@@ -127,7 +135,7 @@ pub struct Withdraw<'info> {
         constraint = stake_position.index < user_position_counter.count
     )]
     pub stake_position: Account<'info, StakePosition>,
-
+    #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,

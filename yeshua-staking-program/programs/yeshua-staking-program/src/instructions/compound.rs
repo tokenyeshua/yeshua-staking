@@ -77,7 +77,11 @@ pub struct Compound<'info> {
     #[account(mut)]
     pub investor: Signer<'info>, // Investor always signs and pays transaction fee
 
-    #[account(seeds = [b"staking_config"], bump = staking_config.bump)]
+    #[account(
+        seeds = [b"staking_config"], bump = staking_config.bump, 
+        has_one = yeshua_mint @ ErrorCode::WrongYeshuaMint,
+        has_one = staking_vault @ ErrorCode::UnauthorizedStakingVault,
+    )]
     pub staking_config: Account<'info, StakingConfig>,
 
     #[account(
@@ -85,6 +89,7 @@ pub struct Compound<'info> {
         associated_token::mint = yeshua_mint,
         associated_token::authority = staking_config,
         associated_token::token_program = token_program,
+        address = staking_config.staking_vault @ ErrorCode::UnauthorizedStakingVault,
     )]
     pub staking_vault: InterfaceAccount<'info, TokenAccount>,
 
@@ -112,7 +117,7 @@ pub struct Compound<'info> {
         constraint = stake_position.index < user_position_counter.count
     )]
     pub stake_position: Account<'info, StakePosition>,
-
+    #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,

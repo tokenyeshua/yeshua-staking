@@ -49,7 +49,7 @@ pub fn init_config(ctx: Context<InitConfig>) -> Result<()> {
 
 #[derive(Accounts)]
 pub struct InitConfig<'info> {
-#[account(mut, constraint = admin.key() == ADMIN_PUBKEY @ ErrorCode::UnauthorizedAdmin)]
+    #[account(mut, constraint = admin.key() == ADMIN_PUBKEY @ ErrorCode::UnauthorizedAdmin)]
     pub admin: Signer<'info>,
     #[account(init, payer = admin, space = 8 + StakingConfig::INIT_SPACE, seeds = [b"staking_config"], bump )]
     pub staking_config: Account<'info, StakingConfig>,
