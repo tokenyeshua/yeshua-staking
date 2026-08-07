@@ -32,4 +32,6 @@ pub enum ErrorCode {
     UnsupportedMintExtension,
     #[msg("Invalid transfer hook")]
     InvalidTransferHook,
+    #[msg("Insufficient balance in reward vault.")]
+    InsufficientRewardVaultBalance,
 }

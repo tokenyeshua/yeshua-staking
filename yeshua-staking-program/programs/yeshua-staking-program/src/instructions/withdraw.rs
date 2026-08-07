@@ -8,13 +8,18 @@ use anchor_spl::{
 };
 
 pub fn withdraw<'info>(ctx: Context<'_, '_, '_, 'info, Withdraw<'info>>) -> Result<()> {
+    let current_time = Clock::get()?.unix_timestamp;
+    let stake_position = &ctx.accounts.stake_position;
+
+    require!(
+        ctx.accounts.reward_vault.amount >= stake_position.rewards_accumulated,
+        ErrorCode::InsufficientRewardVaultBalance
+    );
+
     require!(
         !ctx.accounts.staking_config.is_paused,
         ErrorCode::ProgramPaused
     );
-
-    let current_time = Clock::get()?.unix_timestamp;
-    let stake_position = &ctx.accounts.stake_position;
 
     // 1. Verify that the position is inactive (unstake has been requested)
     require!(!stake_position.is_active, ErrorCode::PositionStillActive);
