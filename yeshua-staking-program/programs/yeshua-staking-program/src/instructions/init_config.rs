@@ -74,6 +74,7 @@ pub fn init_config(ctx: Context<InitConfig>) -> Result<()> {
     staking_config.admin = ctx.accounts.admin.key();
     staking_config.yeshua_mint = ctx.accounts.yeshua_mint.key();
     staking_config.staking_vault = ctx.accounts.staking_vault.key();
+    staking_config.reward_vault = ctx.accounts.reward_vault.key();
     staking_config.early_unstake_penalty_pct = 5000;
     staking_config.cooldown_period = 7 * 24 * 60 * 60; // 7 days in seconds (604,800)
     staking_config.is_paused = false;

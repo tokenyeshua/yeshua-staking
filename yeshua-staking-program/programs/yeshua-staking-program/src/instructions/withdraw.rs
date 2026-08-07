@@ -108,6 +108,7 @@ pub struct Withdraw<'info> {
         token::authority = staking_config,
         token::token_program = token_program,
         seeds = [b"reward_vault"],
+        address = staking_config.reward_vault,
         bump
     )]
     pub reward_vault: InterfaceAccount<'info, TokenAccount>,
