@@ -4,10 +4,10 @@ use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_2022::Token2022,
-    token_interface::{self, Mint, TokenAccount, TransferChecked},
+    token_interface::{ Mint, TokenAccount},
 };
 
-pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
+pub fn stake<'info>(ctx: Context<'_, '_, '_, 'info, Stake<'info>>, amount: u64, tier_id: u8) -> Result<()> {
     require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
 
     //1. Select tier
@@ -36,19 +36,18 @@ pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
     stake_position.index = current_index;
     stake_position.auto_compound = false;
 
-    //4. Transfer tokens
-    let transfer_accounts = TransferChecked {
-        from: ctx.accounts.investor_token_account.to_account_info(),
-        mint: ctx.accounts.yeshua_mint.to_account_info(),
-        to: ctx.accounts.staking_vault.to_account_info(),
-        authority: ctx.accounts.investor.to_account_info(),
-    };
-
-    let cpi_program = ctx.accounts.token_program.to_account_info();
-
-    let cpi_ctx = CpiContext::new(cpi_program, transfer_accounts);
-    
-    token_interface::transfer_checked(cpi_ctx, amount, ctx.accounts.yeshua_mint.decimals)?;
+    //4. Transfer tokens using custom helper to properly forward remaining accounts to the Transfer Hook
+    crate::utils::invoke_transfer_checked_with_remaining_accounts(
+        &ctx.accounts.token_program.to_account_info(),
+        &ctx.accounts.investor_token_account.to_account_info(),
+        &ctx.accounts.yeshua_mint.to_account_info(),
+        &ctx.accounts.staking_vault.to_account_info(),
+        &ctx.accounts.investor.to_account_info(),
+        &[],
+        amount,
+        ctx.accounts.yeshua_mint.decimals,
+        ctx.remaining_accounts,
+    )?;
 
     Ok(())
 }

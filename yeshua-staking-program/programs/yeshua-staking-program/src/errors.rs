@@ -24,4 +24,10 @@ pub enum ErrorCode {
     WrongYeshuaMint,
     #[msg("Invalid staking vault provided.")]
     UnauthorizedStakingVault,
+    #[msg("Freeze authority not revoked")]
+    FreezeAuthorityNotRevoked,
+    #[msg("Unsupported mint extension")]
+    UnsupportedMintExtension,
+    #[msg("Invalid transfer hook")]
+    InvalidTransferHook,
 }

@@ -1,5 +1,6 @@
 pub mod instructions;
 pub mod state;
+pub mod utils;
 
 use anchor_lang::prelude::*;
 use instructions::*;
@@ -16,11 +17,11 @@ pub mod yeshua_staking_program {
         instructions::init_config(ctx)
     }
 
-    pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
+    pub fn stake<'info>(ctx: Context<'_, '_, '_, 'info, Stake<'info>>, amount: u64, tier_id: u8) -> Result<()> {
         instructions::stake(ctx, amount, tier_id)
     }
 
-    pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
+    pub fn claim_rewards<'info>(ctx: Context<'_, '_, '_, 'info, ClaimRewards<'info>>) -> Result<()> {
         instructions::claim_rewards(ctx)
     }
 
@@ -28,7 +29,7 @@ pub mod yeshua_staking_program {
         instructions::unstake(ctx)
     }
 
-    pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
+    pub fn withdraw<'info>(ctx: Context<'_, '_, '_, 'info, Withdraw<'info>>) -> Result<()> {
         instructions::withdraw(ctx)
     }
 
@@ -43,7 +44,7 @@ pub mod yeshua_staking_program {
         instructions::toggle_auto_compound(ctx, auto_compound)
     }
 
-    pub fn compound(ctx: Context<Compound>) -> Result<()> {
+    pub fn compound<'info>(ctx: Context<'_, '_, '_, 'info, Compound<'info>>) -> Result<()> {
         instructions::compound(ctx)
     }
 }

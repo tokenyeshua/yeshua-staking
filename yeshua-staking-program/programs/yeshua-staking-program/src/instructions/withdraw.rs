@@ -4,10 +4,10 @@ use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_2022::Token2022,
-    token_interface::{self, Mint, TokenAccount, TransferChecked},
+    token_interface::{Mint, TokenAccount},
 };
 
-pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
+pub fn withdraw<'info>(ctx: Context<'_, '_, '_, 'info, Withdraw<'info>>) -> Result<()> {
     require!(
         !ctx.accounts.staking_config.is_paused,
         ErrorCode::ProgramPaused
@@ -33,22 +33,16 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
 
     // 3. Transfer principal amount from staking_vault to investor
-    let transfer_principal_accounts = TransferChecked {
-        from: ctx.accounts.staking_vault.to_account_info(),
-        mint: ctx.accounts.yeshua_mint.to_account_info(),
-        to: ctx.accounts.investor_token_account.to_account_info(),
-        authority: ctx.accounts.staking_config.to_account_info(),
-    };
-    let cpi_program = ctx.accounts.token_program.to_account_info();
-    let cpi_ctx_principal = CpiContext::new_with_signer(
-        cpi_program.clone(),
-        transfer_principal_accounts,
+    crate::utils::invoke_transfer_checked_with_remaining_accounts(
+        &ctx.accounts.token_program.to_account_info(),
+        &ctx.accounts.staking_vault.to_account_info(),
+        &ctx.accounts.yeshua_mint.to_account_info(),
+        &ctx.accounts.investor_token_account.to_account_info(),
+        &ctx.accounts.staking_config.to_account_info(),
         signer_seeds,
-    );
-    token_interface::transfer_checked(
-        cpi_ctx_principal,
         stake_position.amount,
         ctx.accounts.yeshua_mint.decimals,
+        ctx.remaining_accounts,
     )?;
 
     // 4. Transfer accumulated rewards from reward_vault to investor if any (with safe check for principal protection)
@@ -66,18 +60,16 @@ pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
         }
 
         if rewards_to_transfer > 0 {
-            let transfer_rewards_accounts = TransferChecked {
-                from: ctx.accounts.reward_vault.to_account_info(),
-                mint: ctx.accounts.yeshua_mint.to_account_info(),
-                to: ctx.accounts.investor_token_account.to_account_info(),
-                authority: ctx.accounts.staking_config.to_account_info(),
-            };
-            let cpi_ctx_rewards =
-                CpiContext::new_with_signer(cpi_program, transfer_rewards_accounts, signer_seeds);
-            token_interface::transfer_checked(
-                cpi_ctx_rewards,
+            crate::utils::invoke_transfer_checked_with_remaining_accounts(
+                &ctx.accounts.token_program.to_account_info(),
+                &ctx.accounts.reward_vault.to_account_info(),
+                &ctx.accounts.yeshua_mint.to_account_info(),
+                &ctx.accounts.investor_token_account.to_account_info(),
+                &ctx.accounts.staking_config.to_account_info(),
+                signer_seeds,
                 rewards_to_transfer,
                 ctx.accounts.yeshua_mint.decimals,
+                ctx.remaining_accounts,
             )?;
         }
     }
@@ -99,7 +91,7 @@ pub struct Withdraw<'info> {
     pub investor_token_account: InterfaceAccount<'info, TokenAccount>,
 
     #[account(seeds = [b"staking_config"], bump = staking_config.bump)]
-    pub staking_config: Account<'info, StakingConfig>,
+    pub staking_config: Box<Account<'info, StakingConfig>>,
 
     #[account(
         mut,
@@ -124,7 +116,7 @@ pub struct Withdraw<'info> {
         seeds = [b"user_position_counter", investor.key().as_ref()],
         bump
     )]
-    pub user_position_counter: Account<'info, UserPositionCounter>,
+    pub user_position_counter: Box<Account<'info, UserPositionCounter>>,
 
     #[account(
         mut,
@@ -134,7 +126,7 @@ pub struct Withdraw<'info> {
         close = investor,
         constraint = stake_position.index < user_position_counter.count
     )]
-    pub stake_position: Account<'info, StakePosition>,
+    pub stake_position: Box<Account<'info, StakePosition>>,
     #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
     pub token_program: Program<'info, Token2022>,

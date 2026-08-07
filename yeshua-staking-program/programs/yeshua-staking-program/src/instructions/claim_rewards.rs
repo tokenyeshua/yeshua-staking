@@ -4,10 +4,10 @@ use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_2022::Token2022,
-    token_interface::{self, Mint, TokenAccount, TransferChecked},
+    token_interface::{Mint, TokenAccount},
 };
 
-pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
+pub fn claim_rewards<'info>(ctx: Context<'_, '_, '_, 'info, ClaimRewards<'info>>) -> Result<()> {
     require!(
         !ctx.accounts.staking_config.is_paused,
         ErrorCode::ProgramPaused
@@ -48,19 +48,20 @@ pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
     stake_position.last_claimed_at = std::cmp::min(current_time, stake_position.lock_end);
 
     // 5. Transfer rewards to investor
-    let transfer_accounts = TransferChecked {
-        from: ctx.accounts.reward_vault.to_account_info(),
-        mint: ctx.accounts.yeshua_mint.to_account_info(),
-        to: ctx.accounts.investor_token_account.to_account_info(),
-        authority: ctx.accounts.staking_config.to_account_info(),
-    };
-    let cpi_program = ctx.accounts.token_program.to_account_info();
-
     let staking_config_bump = ctx.accounts.staking_config.bump;
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
 
-    let cpi_ctx = CpiContext::new_with_signer(cpi_program, transfer_accounts, signer_seeds);
-    token_interface::transfer_checked(cpi_ctx, total_to_claim, ctx.accounts.yeshua_mint.decimals)?;
+    crate::utils::invoke_transfer_checked_with_remaining_accounts(
+        &ctx.accounts.token_program.to_account_info(),
+        &ctx.accounts.reward_vault.to_account_info(),
+        &ctx.accounts.yeshua_mint.to_account_info(),
+        &ctx.accounts.investor_token_account.to_account_info(),
+        &ctx.accounts.staking_config.to_account_info(),
+        signer_seeds,
+        total_to_claim,
+        ctx.accounts.yeshua_mint.decimals,
+        ctx.remaining_accounts,
+    )?;
 
     Ok(())
 }
