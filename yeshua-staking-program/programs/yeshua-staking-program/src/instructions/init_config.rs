@@ -90,7 +90,7 @@ pub struct InitConfig<'info> {
     #[account(init, payer = admin, space = 8 + StakingConfig::INIT_SPACE, seeds = [b"staking_config"], bump )]
     pub staking_config: Account<'info, StakingConfig>,
     #[account(
-        init_if_needed,
+        init,
         payer = admin,
         associated_token::mint = yeshua_mint,
         associated_token::authority = staking_config,
@@ -98,7 +98,7 @@ pub struct InitConfig<'info> {
     )]
     pub staking_vault: InterfaceAccount<'info, TokenAccount>,
     #[account(                                                                                                                                                                             
-        init_if_needed,                                                                                                                                                                    
+        init,                                                                                                                                                                    
         payer = admin,                                                                                                                                                                     
         token::mint = yeshua_mint,                                                                                                                                                         
         token::authority = staking_config,                                                                                                                                                 
