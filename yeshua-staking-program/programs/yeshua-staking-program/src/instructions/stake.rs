@@ -8,6 +8,12 @@ use anchor_spl::{
 };
 
 pub fn stake<'info>(ctx: Context<'_, '_, '_, 'info, Stake<'info>>, amount: u64, tier_id: u8) -> Result<()> {
+    require!(amount > 0, ErrorCode::InvalidAmount);
+    require!(
+        tier_id >= 1 && tier_id <= 4,
+        ErrorCode::InvalidTier
+    );
+
     require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
 
     //1. Select tier

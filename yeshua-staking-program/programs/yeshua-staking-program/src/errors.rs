@@ -4,6 +4,8 @@ use anchor_lang::prelude::*;
 pub enum ErrorCode {
     #[msg("Requested tier does not exist.")]
     InvalidTier,
+    #[msg("Stake amount must be greater than zero.")]
+    InvalidAmount,
     #[msg("Math overflow in counter.")]
     MathOverflow,
     #[msg("Position is already inactive.")]
