@@ -70,9 +70,8 @@ pub struct Stake<'info> {
     )]
     pub investor_token_account: InterfaceAccount<'info, TokenAccount>,
     #[account(
-        mut,
         seeds = [b"staking_config"],
-        bump,
+        bump = staking_config.bump,
         has_one = yeshua_mint @ ErrorCode::WrongYeshuaMint,
         has_one = staking_vault @ ErrorCode::UnauthorizedStakingVault,
     )]   
@@ -94,7 +93,7 @@ pub struct Stake<'info> {
     )]                                                                                                                                                                                     
     pub user_position_counter: Account<'info, UserPositionCounter>,
     #[account(                                                                                                                                                                             
-        init_if_needed,                                                                                                                                                                    
+        init,                                                                                                                                                                    
         payer = investor,
         space = 8 + StakePosition::INIT_SPACE,                                                                                                                                            
         seeds = [b"stake_position", investor.key().as_ref(), &user_position_counter.count.to_le_bytes()],                                                                                                                                                         
