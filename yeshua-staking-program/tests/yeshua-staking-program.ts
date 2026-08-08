@@ -116,6 +116,14 @@ describe("yeshua-staking-program", () => {
     console.log(`====================================================================\n`);
   }
 
+  // Helper to log failed transactions with explorer links
+  function logFailedTx(label: string, err: any) {
+    const txSig = err.signature || err.txid;
+    if (!txSig) {
+      console.log(`❌ \x1b[31mTransaction [${label}] failed without signature/txid. Error:\x1b[0m`, err);
+    }
+  }
+
   // Print test plan before starting the instructions
   function printPlan() {
     console.log(`
@@ -513,10 +521,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       console.log("Unexpected successful initialization transaction signature:", tx);
       expect.fail("Initialization should have failed on second attempt");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed initialization transaction signature:", txSig);
-      }
+      logFailedTx("Initialization Twice", err);
       // The transaction must fail because stakingConfig is already initialized
       expect(err).to.exist;
     }
@@ -575,7 +580,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       })
       .remainingAccounts(transferHookRemainingAccounts)
       .instruction();
-    
+
     console.log("Instruction Keys:", ixA1.keys.map(k => ({ pubkey: k.pubkey.toBase58(), isWritable: k.isWritable, isSigner: k.isSigner })));
 
     const txA1 = await anchor.web3.sendAndConfirmTransaction(
@@ -668,32 +673,35 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
 
     await logBalances("PRE-CLAIM");
 
-    const txClaim = await program.methods
-      .claimRewards()
-      .accounts({
-        investor: investorA.publicKey,
-        investorTokenAccount: investorATokenAccount,
-        stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPdaA,
-        stakePosition: stakePositionPdaA1,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .remainingAccounts(transferHookRemainingAccounts)
-      .signers([investorA])
-      .rpc();
+    // Investor A: Claim rewards should fail because position is still locked (30 days lock)
+    try {
+      const txClaim = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorA.publicKey,
+          investorTokenAccount: investorATokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPdaA,
+          stakePosition: stakePositionPdaA1,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .remainingAccounts(transferHookRemainingAccounts)
+        .signers([investorA])
+        .rpc({ skipPreflight: true });
 
-    console.log("Claim Rewards Investor A signature:", txClaim);
+      console.log("Unexpected successful claim transaction signature:", txClaim);
+      expect.fail("Claim rewards should have failed because staking position is still locked.");
+    } catch (err: any) {
+      logFailedTx("Claim Rewards Investor A (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim rewards Investor A failed as expected with PositionStillLocked.");
+      claimedRewardsA = 0;
+    }
 
-    const balAfter = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
-    const diff = new BN(balAfter).sub(new BN(balBefore));
-    claimedRewardsA = diff.toNumber();
-    console.log(`Tier 1 rewards claimed: ${diff.toString()} lamports`);
-    expect(diff.toNumber()).to.be.greaterThan(0);
-
-    // Investor B Position 1 (Tier 4, 3 YESHUA)
+    // Investor B Position 1 (Tier 4, 3 YESHUA) - Claim rewards should fail because position is still locked (365 days lock)
     const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorB.publicKey.toBuffer()],
       program.programId
@@ -708,47 +716,47 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       program.programId
     );
 
-    const balBeforeB = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+    try {
+      const txClaimB = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorB.publicKey,
+          investorTokenAccount: investorBTokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPdaB,
+          stakePosition: stakePositionPdaB1,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .remainingAccounts(transferHookRemainingAccounts)
+        .signers([investorB])
+        .rpc({ skipPreflight: true });
 
-    const txClaimB = await program.methods
-      .claimRewards()
-      .accounts({
-        investor: investorB.publicKey,
-        investorTokenAccount: investorBTokenAccount,
-        stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPdaB,
-        stakePosition: stakePositionPdaB1,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .remainingAccounts(transferHookRemainingAccounts)
-      .signers([investorB])
-      .rpc();
-
-    console.log("Claim Rewards Investor B signature:", txClaimB);
-
-    const balAfterB = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
-    const diffB = new BN(balAfterB).sub(new BN(balBeforeB));
-    claimedRewardsB = diffB.toNumber();
-    console.log(`Tier 4 rewards claimed: ${diffB.toString()} lamports`);
-    expect(diffB.toNumber()).to.be.greaterThan(0);
+      console.log("Unexpected successful claim transaction signature (Investor B):", txClaimB);
+      expect.fail("Claim rewards should have failed because staking position is still locked.");
+    } catch (err: any) {
+      logFailedTx("Claim Rewards Investor B (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim rewards Investor B failed as expected with PositionStillLocked.");
+      claimedRewardsB = 0;
+    }
 
     logTransferTable([
       {
         action: "Claim Rewards (Inv. A)",
         from: rewardVaultAddress.toBase58(),
         to: investorATokenAccount.toBase58(),
-        amount: (diff.toNumber() / 1000000000).toFixed(9),
-        purpose: "Tier 1 on-time rewards"
+        amount: "0.000000000",
+        purpose: "Blocked due to lockup"
       },
       {
         action: "Claim Rewards (Inv. B)",
         from: rewardVaultAddress.toBase58(),
         to: investorBTokenAccount.toBase58(),
-        amount: (diffB.toNumber() / 1000000000).toFixed(9),
-        purpose: "Tier 4 early rewards"
+        amount: "0.000000000",
+        purpose: "Blocked due to lockup"
       }
     ]);
 
@@ -890,15 +898,12 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .remainingAccounts(transferHookRemainingAccounts)
         .signers([investorA])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw transaction signature:", tx);
       expect.fail("Withdraw should have failed immediately after unstake due to cooldown");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed withdraw transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("CooldownNotElapsed");
+      logFailedTx("Withdraw Investor A (Cooldown)", err);
+      expect(err.toString()).to.match(/CooldownNotElapsed|The 7-day cooldown period has not elapsed/);
       console.log("Withdraw failed as expected because cooldown period has not elapsed.");
     }
   });
@@ -955,15 +960,12 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .remainingAccounts(transferHookRemainingAccounts)
         .signers([investorA])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw A1 transaction signature:", tx);
       expect.fail("Withdraw A1 should have failed on dev due to 7 days cooldown");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed withdraw A1 transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("CooldownNotElapsed");
+      logFailedTx("Withdraw A1 (Cooldown on dev)", err);
+      expect(err.toString()).to.match(/CooldownNotElapsed|The 7-day cooldown period has not elapsed/);
       console.log("Withdraw A1 failed as expected with CooldownNotElapsed.");
     }
 
@@ -984,15 +986,12 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .remainingAccounts(transferHookRemainingAccounts)
         .signers([investorB])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw B1 transaction signature:", tx);
       expect.fail("Withdraw B1 should have failed on dev due to 7 days cooldown");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed withdraw B1 transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("CooldownNotElapsed");
+      logFailedTx("Withdraw B1 (Cooldown on dev)", err);
+      expect(err.toString()).to.match(/CooldownNotElapsed|The 7-day cooldown period has not elapsed/);
       console.log("Withdraw B1 failed as expected with CooldownNotElapsed.");
     }
 
@@ -1068,15 +1067,12 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .remainingAccounts(transferHookRemainingAccounts)
         .signers([tempInvestor])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful stake transaction signature:", tx);
       expect.fail("Stake should have failed while program is paused");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed stake transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("ProgramPaused");
+      logFailedTx("Stake Paused (Expected Failure)", err);
+      expect(err.toString()).to.match(/ProgramPaused|Staking program is currently paused/);
       console.log("Stake failed as expected with ProgramPaused error.");
     }
 
@@ -1165,15 +1161,12 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         })
         .remainingAccounts(transferHookRemainingAccounts)
         .signers([investorC])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful compound transaction signature:", tx);
       expect.fail("Compound should have failed because auto_compound is false");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed compound transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("PositionCompoundInactive");
+      logFailedTx("Compound Inactive (Expected Failure)", err);
+      expect(err.toString()).to.match(/PositionCompoundInactive|Position does not have auto-compound active/);
       console.log("Compound failed as expected with PositionCompoundInactive error.");
     }
 
@@ -1198,31 +1191,38 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log("Waiting 2 seconds to accumulate rewards...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    // 5. Execute compound
-    const txCompoundSig = await program.methods
-      .compound()
-      .accounts({
-        investor: investorC.publicKey,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .remainingAccounts(transferHookRemainingAccounts)
-      .signers([investorC])
-      .rpc();
-    console.log("Compound transaction signature:", txCompoundSig);
+    // 5. Execute compound (should fail because position is still locked)
+    try {
+      const txCompoundSig = await program.methods
+        .compound()
+        .accounts({
+          investor: investorC.publicKey,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .remainingAccounts(transferHookRemainingAccounts)
+        .signers([investorC])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful compound transaction signature:", txCompoundSig);
+      expect.fail("Compound should have failed because staking position is still locked.");
+    } catch (err: any) {
+      logFailedTx("Compound Locked (Expected Failure)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Compound failed as expected with PositionStillLocked error.");
+    }
 
-    // 6. Verify amount has increased
+    // 6. Verify amount has NOT increased
     positionState = await program.account.stakePosition.fetch(stakePositionPda);
     const postCompoundAmount = positionState.amount.toNumber();
     console.log(`Initial Amount: ${initialAmount} lamports`);
     console.log(`Post-Compound Amount: ${postCompoundAmount} lamports`);
-    expect(postCompoundAmount).to.be.greaterThan(initialAmount);
+    expect(postCompoundAmount).to.equal(initialAmount);
   });
 
   it("Auto-Compound: Sequential claim, compound, and claim to verify mathematical correctness", async () => {
@@ -1285,98 +1285,116 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     let initialWalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
     console.log(`Initial Wallet Balance: ${initialWalletBal} lamports`);
 
-    // 2. Wait 2 seconds and claimRewards
+    // 2. Wait 2 seconds and claimRewards (should fail because position is locked)
     console.log("Waiting 2 seconds before first claim...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    const txClaimD1 = await program.methods
-      .claimRewards()
-      .accounts({
-        investor: investorD.publicKey,
-        investorTokenAccount: investorDTokenAccount,
-        stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .remainingAccounts(transferHookRemainingAccounts)
-      .signers([investorD])
-      .rpc();
-    console.log("Claim 1 signature:", txClaimD1);
+    try {
+      const txClaimD1 = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorD.publicKey,
+          investorTokenAccount: investorDTokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .remainingAccounts(transferHookRemainingAccounts)
+        .signers([investorD])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful claim signature:", txClaimD1);
+      expect.fail("Claim should have failed because position is locked");
+    } catch (err: any) {
+      logFailedTx("Claim 1 Sequential (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim 1 failed as expected with PositionStillLocked.");
+    }
 
     let postClaim1WalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
-    console.log(`Wallet Balance after Claim 1: ${postClaim1WalletBal} lamports`);
-    expect(postClaim1WalletBal).to.be.greaterThan(initialWalletBal);
+    console.log(`Wallet Balance after failed Claim 1: ${postClaim1WalletBal} lamports`);
+    expect(postClaim1WalletBal).to.equal(initialWalletBal);
 
     let positionState = await program.account.stakePosition.fetch(stakePositionPda);
     expect(positionState.amount.toNumber()).to.equal(1 * 1000000000); // Principal unchanged
-    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
 
-    // 3. Wait 2 seconds and compound
+    // 3. Wait 2 seconds and compound (should fail because position is locked)
     console.log("Waiting 2 seconds before compound...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    const txCompoundD = await program.methods
-      .compound()
-      .accounts({
-        investor: investorD.publicKey,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .remainingAccounts(transferHookRemainingAccounts)
-      .signers([investorD])
-      .rpc();
-    console.log("Compound transaction signature:", txCompoundD);
+    try {
+      const txCompoundD = await program.methods
+        .compound()
+        .accounts({
+          investor: investorD.publicKey,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .remainingAccounts(transferHookRemainingAccounts)
+        .signers([investorD])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful compound signature:", txCompoundD);
+      expect.fail("Compound should have failed because position is locked");
+    } catch (err: any) {
+      logFailedTx("Compound Sequential (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Compound failed as expected with PositionStillLocked.");
+    }
 
     positionState = await program.account.stakePosition.fetch(stakePositionPda);
     const amountAfterCompound = positionState.amount.toNumber();
-    console.log(`Staked Amount after Compound: ${amountAfterCompound} lamports`);
-    expect(amountAfterCompound).to.be.greaterThan(1 * 1000000000);
-    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
+    console.log(`Staked Amount after failed Compound: ${amountAfterCompound} lamports`);
+    expect(amountAfterCompound).to.equal(1 * 1000000000);
 
     // Wallet balance should be unchanged during compounding
     let postCompoundWalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
-    console.log(`Wallet Balance after Compound: ${postCompoundWalletBal} lamports`);
+    console.log(`Wallet Balance after Compound attempt: ${postCompoundWalletBal} lamports`);
     expect(postCompoundWalletBal).to.equal(postClaim1WalletBal);
 
-    // 4. Wait 2 seconds and claimRewards again
+    // 4. Wait 2 seconds and claimRewards again (should fail because position is locked)
     console.log("Waiting 2 seconds before second claim...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    const txClaimD2 = await program.methods
-      .claimRewards()
-      .accounts({
-        investor: investorD.publicKey,
-        investorTokenAccount: investorDTokenAccount,
-        stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .remainingAccounts(transferHookRemainingAccounts)
-      .signers([investorD])
-      .rpc();
-    console.log("Claim 2 signature:", txClaimD2);
+    try {
+      const txClaimD2 = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorD.publicKey,
+          investorTokenAccount: investorDTokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+        .remainingAccounts(transferHookRemainingAccounts)
+        .signers([investorD])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful second claim signature:", txClaimD2);
+      expect.fail("Claim should have failed because position is locked");
+    } catch (err: any) {
+      logFailedTx("Claim 2 Sequential (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim 2 failed as expected with PositionStillLocked.");
+    }
 
     let postClaim2WalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
-    console.log(`Wallet Balance after Claim 2: ${postClaim2WalletBal} lamports`);
-    expect(postClaim2WalletBal).to.be.greaterThan(postCompoundWalletBal);
+    console.log(`Wallet Balance after second failed Claim: ${postClaim2WalletBal} lamports`);
+    expect(postClaim2WalletBal).to.equal(postCompoundWalletBal);
 
     positionState = await program.account.stakePosition.fetch(stakePositionPda);
-    expect(positionState.amount.toNumber()).to.equal(amountAfterCompound); // Staked principal unchanged during claim
-    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
+    expect(positionState.amount.toNumber()).to.equal(amountAfterCompound); // Staked principal unchanged
   });
 });
 

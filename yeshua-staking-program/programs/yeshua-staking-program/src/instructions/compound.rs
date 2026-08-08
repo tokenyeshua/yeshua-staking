@@ -21,6 +21,11 @@ pub fn compound<'info>(ctx: Context<'_, '_, '_, 'info, Compound<'info>>) -> Resu
         ErrorCode::PositionCompoundInactive
     );
 
+    require!(
+        current_time > stake_position.lock_end,
+        ErrorCode::PositionStillLocked
+    );
+
     // 1. Get tier APY
     let tier_selected = ctx
         .accounts
@@ -47,6 +52,7 @@ pub fn compound<'info>(ctx: Context<'_, '_, '_, 'info, Compound<'info>>) -> Resu
         .amount
         .checked_add(total_to_compound)
         .ok_or(error!(ErrorCode::MathOverflow))?;
+
     stake_position.rewards_accumulated = 0;
     stake_position.last_claimed_at = std::cmp::min(current_time, stake_position.lock_end);
 

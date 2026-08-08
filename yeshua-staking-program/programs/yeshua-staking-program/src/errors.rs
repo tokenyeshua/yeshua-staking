@@ -34,4 +34,6 @@ pub enum ErrorCode {
     InvalidTransferHook,
     #[msg("Insufficient balance in reward vault.")]
     InsufficientRewardVaultBalance,
+    #[msg("Staking position is still locked.")]
+    PositionStillLocked,
 }

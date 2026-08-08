@@ -17,7 +17,13 @@ pub fn claim_rewards<'info>(ctx: Context<'_, '_, '_, 'info, ClaimRewards<'info>>
 
     // 1. Check if the position is active
     let stake_position = &mut ctx.accounts.stake_position;
+
     require!(stake_position.is_active, ErrorCode::PositionAlreadyInactive);
+
+    require!(
+        current_time > stake_position.lock_end,
+        ErrorCode::PositionStillLocked
+    );
 
     // 2. Find the tier's APY
     let tier_selected = ctx
