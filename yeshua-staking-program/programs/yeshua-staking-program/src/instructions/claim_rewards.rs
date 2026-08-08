@@ -15,28 +15,41 @@ pub fn claim_rewards<'info>(ctx: Context<'_, '_, '_, 'info, ClaimRewards<'info>>
 
     let current_time = Clock::get()?.unix_timestamp;
 
-    // 1. Check if the position is active
+    // 1. Check if the position is active or inactive and enforce correct validations
     let stake_position = &mut ctx.accounts.stake_position;
 
-    require!(stake_position.is_active, ErrorCode::PositionAlreadyInactive);
+    let pending_rewards = if stake_position.is_active {
+        // Active position: must be past lock_end
+        require!(
+            current_time > stake_position.lock_end,
+            ErrorCode::PositionStillLocked
+        );
 
-    require!(
-        current_time > stake_position.lock_end,
-        ErrorCode::PositionStillLocked
-    );
+        // Find the tier's APY
+        let tier_selected = ctx
+            .accounts
+            .staking_config
+            .tier_list
+            .iter()
+            .find(|t| t.id == stake_position.tier)
+            .ok_or(error!(ErrorCode::InvalidTier))?;
 
-    // 2. Find the tier's APY
-    let tier_selected = ctx
-        .accounts
-        .staking_config
-        .tier_list
-        .iter()
-        .find(|t| t.id == stake_position.tier)
-        .ok_or(error!(ErrorCode::InvalidTier))?;
+        // Calculate pending rewards
+        stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?
+    } else {
+        // Inactive position: no new rewards accumulate after unstake.
+        // But we must ensure the cooldown period has elapsed.
+        let elapsed = current_time
+            .checked_sub(stake_position.unstake_requested_at)
+            .ok_or(error!(ErrorCode::MathOverflow))?;
 
-    // 3. Calculate pending rewards
-    let pending_rewards =
-        stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?;
+        require!(
+            elapsed >= ctx.accounts.staking_config.cooldown_period,
+            ErrorCode::CooldownNotElapsed
+        );
+
+        0
+    };
 
     // Total rewards to claim is any previously accumulated + the new pending rewards
     let total_to_claim = stake_position
