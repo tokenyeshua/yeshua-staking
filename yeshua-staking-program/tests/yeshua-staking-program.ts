@@ -12,15 +12,13 @@ import {
   mintTo,
   setAuthority,
   AuthorityType,
-  transferCheckedWithTransferHook,
+  transferChecked,
   ExtensionType,
   createInitializeMintInstruction,
-  createInitializeTransferHookInstruction,
   createInitializeMetadataPointerInstruction,
   getMintLen,
   TYPE_SIZE,
   LENGTH_SIZE,
-  addExtraAccountMetasForExecute,
 } from "@solana/spl-token";
 import {
   pack,
@@ -42,7 +40,6 @@ describe("yeshua-staking-program", () => {
   let stakingVaultAddress: anchor.web3.PublicKey;
   let rewardVaultAddress: anchor.web3.PublicKey;
   let stakingConfigPda: anchor.web3.PublicKey;
-  let transferHookRemainingAccounts: anchor.web3.AccountMeta[];
 
   let investorA: anchor.web3.Keypair;
   let investorB: anchor.web3.Keypair;
@@ -172,192 +169,166 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
   }
 
   before(async () => {
-    // Derive staking config PDA
-    [stakingConfigPda] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("staking_config")],
-      program.programId
-    );
 
-    // Derive the reward vault PDA token account address
-    [rewardVaultAddress] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("reward_vault")],
-      program.programId
-    );
+    try {
 
-    const configAccountInfo = await connection.getAccountInfo(stakingConfigPda);
-
-    // Use provider wallet as admin to maintain persistent authority across runs
-    adminKeypair = (provider.wallet as anchor.Wallet).payer;
-
-    if (configAccountInfo !== null) {
-      console.log("Staking config already exists on-chain. Reusing existing configuration...");
-      const configState = await program.account.stakingConfig.fetch(stakingConfigPda);
-      yeshuaMint = configState.yeshuaMint;
-      stakingVaultAddress = configState.stakingVault;
-    } else {
-      console.log("Staking config does not exist. Initializing fresh configuration...");
-
-      // Create a mock $YESHUA mint with Transfer Hook and Metadata Pointer
-      const mintKeypair = anchor.web3.Keypair.generate();
-      yeshuaMint = mintKeypair.publicKey;
-
-      // 1. Calculate space required for extensions
-      const extensions = [
-        ExtensionType.MetadataPointer,
-        ExtensionType.TransferHook,
-      ];
-      const mintLen = getMintLen(extensions);
-
-      const metadata: TokenMetadata = {
-        updateAuthority: adminKeypair.publicKey,
-        mint: yeshuaMint,
-        name: "YESHUA",
-        symbol: "YESHUA",
-        uri: "",
-        additionalMetadata: [],
-      };
-
-      const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack(metadata).length;
-      const totalSpace = mintLen + metadataLen;
-      const lamports = (await connection.getMinimumBalanceForRentExemption(totalSpace)) + 100_000_000;
-
-      // 2. Derive PDA for the extra account meta list for the transfer hook
-      // Note: The Transfer Hook Program ID is "8rGqBzgwJGqrbzz5yfDq1civ99mHfYNwdQUntnjAQX83"
-      const transferHookProgramId = new anchor.web3.PublicKey("8rGqBzgwJGqrbzz5yfDq1civ99mHfYNwdQUntnjAQX83");
-      const [extraAccountMetaListPDA] = anchor.web3.PublicKey.findProgramAddressSync(
-        [Buffer.from("extra-account-metas"), yeshuaMint.toBuffer()],
-        transferHookProgramId
+      // Derive staking config PDA
+      [stakingConfigPda] = anchor.web3.PublicKey.findProgramAddressSync(
+        [Buffer.from("staking_config")],
+        program.programId
       );
 
-      // 3. Instruction to initialize the ExtraAccountMetaList on the transfer hook program
-      const initExtraAccountMetaListIx = new anchor.web3.TransactionInstruction({
-        keys: [
-          { pubkey: adminKeypair.publicKey, isSigner: true, isWritable: true },
-          { pubkey: extraAccountMetaListPDA, isSigner: false, isWritable: true },
-          { pubkey: yeshuaMint, isSigner: false, isWritable: false },
-          { pubkey: anchor.web3.SystemProgram.programId, isSigner: false, isWritable: false },
-        ],
-        programId: transferHookProgramId,
-        data: Buffer.from([123, 200, 188, 100, 249, 146, 167, 102]), // InitializeExtraAccountMetaList discriminator
-      });
-
-      // 4. Construct Transaction 1: Create Mint with Pointer & Hook Extensions
-      const transaction1 = new anchor.web3.Transaction().add(
-        anchor.web3.SystemProgram.createAccount({
-          fromPubkey: adminKeypair.publicKey,
-          newAccountPubkey: yeshuaMint,
-          space: mintLen,
-          lamports: lamports,
-          programId: TOKEN_2022_PROGRAM_ID,
-        }),
-        createInitializeMetadataPointerInstruction(
-          yeshuaMint,
-          adminKeypair.publicKey,
-          yeshuaMint,
-          TOKEN_2022_PROGRAM_ID
-        ),
-        createInitializeTransferHookInstruction(
-          yeshuaMint,
-          adminKeypair.publicKey,
-          transferHookProgramId,
-          TOKEN_2022_PROGRAM_ID
-        ),
-        createInitializeMintInstruction(
-          yeshuaMint,
-          9,
-          adminKeypair.publicKey,
-          null, // freeze authority is null (revoked)
-          TOKEN_2022_PROGRAM_ID
-        )
+      // Derive the reward vault PDA token account address
+      [rewardVaultAddress] = anchor.web3.PublicKey.findProgramAddressSync(
+        [Buffer.from("reward_vault")],
+        program.programId
       );
 
-      await anchor.web3.sendAndConfirmTransaction(
-        connection,
-        transaction1,
-        [adminKeypair, mintKeypair],
-        { commitment: "confirmed", preflightCommitment: "confirmed" }
-      );
+      const configAccountInfo = await connection.getAccountInfo(stakingConfigPda);
 
-      // 5. Construct Transaction 2: Initialize Metadata & ExtraAccountMetaList
-      const transaction2 = new anchor.web3.Transaction().add(
-        createInitializeMetadataInstruction({
-          programId: TOKEN_2022_PROGRAM_ID,
-          metadata: yeshuaMint,
+      // Use provider wallet as admin to maintain persistent authority across runs
+      adminKeypair = (provider.wallet as anchor.Wallet).payer;
+
+      if (configAccountInfo !== null) {
+        console.log("Staking config already exists on-chain. Reusing existing configuration...");
+        const configState = await program.account.stakingConfig.fetch(stakingConfigPda);
+        yeshuaMint = configState.yeshuaMint;
+        stakingVaultAddress = configState.stakingVault;
+      } else {
+        console.log("Staking config does not exist. Initializing fresh configuration...");
+
+        // Create a mock $YESHUA mint with Transfer Hook and Metadata Pointer
+        const mintKeypair = anchor.web3.Keypair.generate();
+        yeshuaMint = mintKeypair.publicKey;
+
+        // 1. Calculate space required for extensions
+        const extensions = [
+          ExtensionType.MetadataPointer,
+        ];
+        const mintLen = getMintLen(extensions);
+
+        const metadata: TokenMetadata = {
           updateAuthority: adminKeypair.publicKey,
           mint: yeshuaMint,
-          mintAuthority: adminKeypair.publicKey,
           name: "YESHUA",
           symbol: "YESHUA",
-          uri: "",
-        }),
-        initExtraAccountMetaListIx
-      );
+          uri: "https://gateway.irys.xyz/CfyzNWvmj6mw1FGoeYoLACs77D9jARmr7rnjoZfzJwE4",
+          additionalMetadata: [],
+        };
 
-      await anchor.web3.sendAndConfirmTransaction(
-        connection,
-        transaction2,
-        [adminKeypair],
-        { commitment: "confirmed", preflightCommitment: "confirmed" }
-      );
-      console.log("Staking YESHUA Mint created and initialized successfully:", yeshuaMint.toBase58());
+        const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack(metadata).length;
+        const totalSpace = mintLen + metadataLen;
+        const lamports = (await connection.getMinimumBalanceForRentExemption(totalSpace)) + 100_000_000;
 
-      // Create admin's ATA
-      const adminAta = await getOrCreateATA(
-        connection,
-        adminKeypair,
-        yeshuaMint,
-        adminKeypair.publicKey,
-        TOKEN_2022_PROGRAM_ID
-      );
+        // 2. Derive PDA for the extra account meta list for the transfer hook
+        // Note: The Transfer Hook Program ID is "8rGqBzgwJGqrbzz5yfDq1civ99mHfYNwdQUntnjAQX83"
 
-      // Pre-mint a huge amount of tokens to admin (e.g., 2,300,000,000 tokens)
-      const TOTAL_SUPPLY = 2300000000 * 1000000000;
-      await mintTo(
-        connection,
-        adminKeypair,
-        yeshuaMint,
-        adminAta,
-        adminKeypair,
-        TOTAL_SUPPLY,
-        [],
-        undefined,
-        TOKEN_2022_PROGRAM_ID
-      );
+        // 4. Construct Transaction 1: Create Mint with Pointer & Hook Extensions
+        const transaction1 = new anchor.web3.Transaction().add(
+          anchor.web3.SystemProgram.createAccount({
+            fromPubkey: adminKeypair.publicKey,
+            newAccountPubkey: yeshuaMint,
+            space: mintLen,
+            lamports: lamports,
+            programId: TOKEN_2022_PROGRAM_ID,
+          }),
+          createInitializeMetadataPointerInstruction(
+            yeshuaMint,
+            adminKeypair.publicKey,
+            yeshuaMint,
+            TOKEN_2022_PROGRAM_ID
+          ),
+          createInitializeMintInstruction(
+            yeshuaMint,
+            9,
+            adminKeypair.publicKey,
+            null, // freeze authority is null (revoked)
+            TOKEN_2022_PROGRAM_ID
+          )
+        );
 
-      // Revoke the mint authority
-      await setAuthority(
-        connection,
-        adminKeypair,
-        yeshuaMint,
-        adminKeypair,
-        AuthorityType.MintTokens,
-        null,
-        [],
-        undefined,
-        TOKEN_2022_PROGRAM_ID
-      );
+        await anchor.web3.sendAndConfirmTransaction(
+          connection,
+          transaction1,
+          [adminKeypair, mintKeypair],
+          { commitment: "confirmed", preflightCommitment: "confirmed" }
+        );
 
-      // Derive the associated token account address of the staking config PDA (Staking Vault)
-      stakingVaultAddress = getAssociatedTokenAddressSync(
-        yeshuaMint,
-        stakingConfigPda,
-        true, // allowOwnerOffCurve = true because the owner is a PDA
-        TOKEN_2022_PROGRAM_ID
-      );
+        // 5. Construct Transaction 2: Initialize Metadata & ExtraAccountMetaList
+        const transaction2 = new anchor.web3.Transaction().add(
+          createInitializeMetadataInstruction({
+            programId: TOKEN_2022_PROGRAM_ID,
+            metadata: yeshuaMint,
+            updateAuthority: adminKeypair.publicKey,
+            mint: yeshuaMint,
+            mintAuthority: adminKeypair.publicKey,
+            name: "YESHUA",
+            symbol: "YESHUA",
+            uri: "https://gateway.irys.xyz/CfyzNWvmj6mw1FGoeYoLACs77D9jARmr7rnjoZfzJwE4",
+          }),
+        );
+
+        await anchor.web3.sendAndConfirmTransaction(
+          connection,
+          transaction2,
+          [adminKeypair],
+          { commitment: "confirmed", preflightCommitment: "confirmed" }
+        );
+        console.log("Staking YESHUA Mint created and initialized successfully:", yeshuaMint.toBase58());
+
+        // Create admin's ATA
+        const adminAta = await getOrCreateATA(
+          connection,
+          adminKeypair,
+          yeshuaMint,
+          adminKeypair.publicKey,
+          TOKEN_2022_PROGRAM_ID
+        );
+
+        // Pre-mint a huge amount of tokens to admin (e.g., 2,300,000,000 tokens)
+        const TOTAL_SUPPLY = 2300000000 * 1000000000;
+        await mintTo(
+          connection,
+          adminKeypair,
+          yeshuaMint,
+          adminAta,
+          adminKeypair,
+          TOTAL_SUPPLY,
+          [],
+          undefined,
+          TOKEN_2022_PROGRAM_ID
+        );
+
+        // Revoke the mint authority
+        await setAuthority(
+          connection,
+          adminKeypair,
+          yeshuaMint,
+          adminKeypair,
+          AuthorityType.MintTokens,
+          null,
+          [],
+          undefined,
+          TOKEN_2022_PROGRAM_ID
+        );
+
+        // Derive the associated token account address of the staking config PDA (Staking Vault)
+        stakingVaultAddress = getAssociatedTokenAddressSync(
+          yeshuaMint,
+          stakingConfigPda,
+          true, // allowOwnerOffCurve = true because the owner is a PDA
+          TOKEN_2022_PROGRAM_ID
+        );
+      }
+
+      printPlan();
+
+    } catch (error) {
+      // const logs = error.SendTransactionError.getLogs()
+      console.error("Error: ", error);
+
+      // console.log("Logs: ", logs);
     }
-
-    // Now, after the config checks, initialize the global Transfer Hook Remaining Accounts
-    const transferHookProgramId = new anchor.web3.PublicKey("8rGqBzgwJGqrbzz5yfDq1civ99mHfYNwdQUntnjAQX83");
-    const [extraAccountMetaListPDA] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("extra-account-metas"), yeshuaMint.toBuffer()],
-      transferHookProgramId
-    );
-    transferHookRemainingAccounts = [
-      { pubkey: transferHookProgramId, isSigner: false, isWritable: false },
-      { pubkey: extraAccountMetaListPDA, isSigner: false, isWritable: false },
-    ];
-
-    printPlan();
   });
 
   // Faucet helper to fund an investor with SOL and $YESHUA tokens, and optionally fund the reward vault
@@ -397,7 +368,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     );
 
     // 4. Transfer $YESHUA tokens to their token account
-    await transferCheckedWithTransferHook(
+    await transferChecked(
       connection,
       adminKeypair, // payer
       adminAta, // source
@@ -413,7 +384,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
 
     // 5. Optionally fund the reward vault with tokens
     if (rewardVault && rewardVaultAmount) {
-      await transferCheckedWithTransferHook(
+      await transferChecked(
         connection,
         adminKeypair, // payer
         adminAta, // source
@@ -564,7 +535,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       program.programId
     );
 
-    console.log("transferHookRemainingAccounts value:", transferHookRemainingAccounts);
+
     const ixA1 = await program.methods
       .stake(new BN(1 * 1000000000), 1) // 1 YESHUA, Tier 1
       .accounts({
@@ -578,7 +549,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .remainingAccounts(transferHookRemainingAccounts)
+
       .instruction();
 
     console.log("Instruction Keys:", ixA1.keys.map(k => ({ pubkey: k.pubkey.toBase58(), isWritable: k.isWritable, isSigner: k.isSigner })));
@@ -614,7 +585,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .remainingAccounts(transferHookRemainingAccounts)
+
       .signers([investorB])
       .rpc();
     console.log("Stake InvestorB Position 1 (Tier 4) signature:", txB1);
@@ -688,7 +659,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorA])
         .rpc({ skipPreflight: true });
 
@@ -730,7 +701,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorB])
         .rpc({ skipPreflight: true });
 
@@ -895,8 +866,8 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: anchor.web3.SystemProgram.programId,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
         .signers([investorA])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw transaction signature:", tx);
@@ -957,8 +928,8 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: anchor.web3.SystemProgram.programId,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
         .signers([investorA])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw A1 transaction signature:", tx);
@@ -983,8 +954,8 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: anchor.web3.SystemProgram.programId,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
         .signers([investorB])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw B1 transaction signature:", tx);
@@ -1065,7 +1036,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([tempInvestor])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful stake transaction signature:", tx);
@@ -1133,7 +1104,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .remainingAccounts(transferHookRemainingAccounts)
+
       .signers([investorC])
       .rpc();
     console.log("Stake InvestorC Position 1 signature:", txStakeC);
@@ -1159,7 +1130,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorC])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful compound transaction signature:", tx);
@@ -1206,7 +1177,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorC])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful compound transaction signature:", txCompoundSig);
@@ -1264,7 +1235,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .remainingAccounts(transferHookRemainingAccounts)
+
       .signers([investorD])
       .rpc();
     console.log("Stake Investor D Position 1 signature:", txStakeD);
@@ -1303,7 +1274,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorD])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful claim signature:", txClaimD1);
@@ -1339,7 +1310,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorD])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful compound signature:", txCompoundD);
@@ -1378,7 +1349,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorD])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful second claim signature:", txClaimD2);
@@ -1441,7 +1412,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .remainingAccounts(transferHookRemainingAccounts)
+
       .signers([investorE])
       .rpc();
     console.log("Stake Investor E Position 1 signature:", txStakeE);
@@ -1485,7 +1456,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
-        .remainingAccounts(transferHookRemainingAccounts)
+
         .signers([investorE])
         .rpc({ skipPreflight: true });
       console.log("Unexpected successful claim transaction signature:", txClaimE);

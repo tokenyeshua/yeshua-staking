@@ -1,13 +1,10 @@
-use crate::{constants::TRANSFER_HOOK_PUBKEY, state::*};
+use crate::state::*;
 
 use anchor_lang::prelude::*;
 use anchor_spl::{
-    associated_token::AssociatedToken, token_2022::{Token2022}, token_interface::{Mint, TokenAccount},
+    associated_token::AssociatedToken, token_2022::Token2022, token_interface::{Mint, TokenAccount},
 };
-use anchor_spl::token_2022::spl_token_2022::extension::{
-    ExtensionType, StateWithExtensions, BaseStateWithExtensions,                                                                                                             
-    transfer_hook::TransferHook, // <-- Importante  
-};
+use anchor_spl::token_2022::spl_token_2022::extension::StateWithExtensions;
 use anchor_spl::token_2022::spl_token_2022::state::Mint as mint_state;
 use crate::errors::ErrorCode;
 use crate::constants::ADMIN_PUBKEY;
@@ -45,29 +42,6 @@ pub fn init_config(ctx: Context<InitConfig>) -> Result<()> {
         mint_state.base.freeze_authority.is_none(),
         ErrorCode::FreezeAuthorityNotRevoked
     );
-
-    // Iterar extensiones permitidas (whitelist)
-    for extension_type in mint_state.get_extension_types()? {
-        match extension_type {
-            ExtensionType::MetadataPointer | ExtensionType::TokenMetadata => {
-                // Extensiones permitidas
-            }
-            ExtensionType::TransferHook => {                                                                                                                                    
-                    // 2. Extraer los datos específicos de la extensión TransferHook                                                                                                
-                    let transfer_hook_data = mint_state.get_extension::<TransferHook>()?;                                                                                           
-                                                                                                                                                                                    
-                    // 3. Convertir el OptionalNonZeroPubkey a Option<Pubkey>                                                                                                       
-                    let hook_program_id: Option<Pubkey> = Option::from(transfer_hook_data.program_id);                                                                              
-                                                                                                                                                                                    
-                    // 4. Comparar que coincida con el Transfer Hook de la whitelist                                                                                                
-                    require!(
-                        hook_program_id == Some(TRANSFER_HOOK_PUBKEY),
-                        ErrorCode::InvalidTransferHook
-                    );
-                }
-            _ => return Err(ErrorCode::UnsupportedMintExtension.into()),
-        }
-    }
 
     //1. Init staking config
     let staking_config = &mut ctx.accounts.staking_config;

@@ -42,8 +42,8 @@ pub fn stake<'info>(ctx: Context<'_, '_, '_, 'info, Stake<'info>>, amount: u64, 
     stake_position.index = current_index;
     stake_position.auto_compound = false;
 
-    //4. Transfer tokens using custom helper to properly forward remaining accounts to the Transfer Hook
-    crate::utils::invoke_transfer_checked_with_remaining_accounts(
+    //4. Transfer tokens using standard SPL Token-2022 transfer checked
+    crate::utils::invoke_transfer_checked(
         &ctx.accounts.token_program.to_account_info(),
         &ctx.accounts.investor_token_account.to_account_info(),
         &ctx.accounts.yeshua_mint.to_account_info(),
@@ -52,7 +52,6 @@ pub fn stake<'info>(ctx: Context<'_, '_, '_, 'info, Stake<'info>>, amount: u64, 
         &[],
         amount,
         ctx.accounts.yeshua_mint.decimals,
-        ctx.remaining_accounts,
     )?;
 
     Ok(())

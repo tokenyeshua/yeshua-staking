@@ -30,8 +30,6 @@ pub enum ErrorCode {
     FreezeAuthorityNotRevoked,
     #[msg("Unsupported mint extension")]
     UnsupportedMintExtension,
-    #[msg("Invalid transfer hook")]
-    InvalidTransferHook,
     #[msg("Insufficient balance in reward vault.")]
     InsufficientRewardVaultBalance,
     #[msg("Staking position is still locked.")]

@@ -38,7 +38,7 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, '_, 'info, Withdraw<'info>>) -> Resu
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
 
     // 3. Transfer principal amount from staking_vault to investor
-    crate::utils::invoke_transfer_checked_with_remaining_accounts(
+    crate::utils::invoke_transfer_checked(
         &ctx.accounts.token_program.to_account_info(),
         &ctx.accounts.staking_vault.to_account_info(),
         &ctx.accounts.yeshua_mint.to_account_info(),
@@ -47,7 +47,6 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, '_, 'info, Withdraw<'info>>) -> Resu
         signer_seeds,
         stake_position.amount,
         ctx.accounts.yeshua_mint.decimals,
-        ctx.remaining_accounts,
     )?;
 
     // 4. Transfer accumulated rewards from reward_vault to investor if any (with safe check for principal protection)
@@ -65,7 +64,7 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, '_, 'info, Withdraw<'info>>) -> Resu
         }
 
         if rewards_to_transfer > 0 {
-            crate::utils::invoke_transfer_checked_with_remaining_accounts(
+            crate::utils::invoke_transfer_checked(
                 &ctx.accounts.token_program.to_account_info(),
                 &ctx.accounts.reward_vault.to_account_info(),
                 &ctx.accounts.yeshua_mint.to_account_info(),
@@ -74,7 +73,6 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, '_, 'info, Withdraw<'info>>) -> Resu
                 signer_seeds,
                 rewards_to_transfer,
                 ctx.accounts.yeshua_mint.decimals,
-                ctx.remaining_accounts,
             )?;
         }
     }

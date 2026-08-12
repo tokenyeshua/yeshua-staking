@@ -1,110 +1,110 @@
 # YESHUA Staking Protocol
 
-Este repositorio contiene los contratos inteligentes (*smart contracts*) para el **Programa de Staking Personalizado** del ecosistema **Proyecto Yeshua**, desarrollado por **Project Yeshua** sobre la red de alto rendimiento **Solana**.
+This repository contains the smart contracts for the **Custom Staking Program** of the **Project Yeshua** ecosystem, developed by **Project Yeshua** on the high-performance **Solana** blockchain.
 
-El protocolo está diseñado para ofrecer un modelo de staking seguro, transparente y no inflacionario con rendimientos anuales fijos (APY Fijo) escalonados por periodos de bloqueo, financiados a través de un pool comunitario dedicado de 368,000,000 $YESHUA.
-
----
-
-## 📖 Tabla de Contenidos
-1. [Resumen del Ecosistema](#-resumen-del-ecosistema)
-2. [Requisitos de Negocio (Tokenomics)](#-requisitos-de-negocio-tokenomics)
-3. [Especificaciones y Reglas de Staking](#-especificaciones-y-reglas-de-staking)
-4. [Arquitectura del Sistema](#-arquitectura-del-sistema)
-5. [Estructura del Proyecto](#-estructura-del-proyecto)
-6. [Plan y Métricas de Ejecución de Pruebas (Integration Tests)](#-plan-y-métricas-de-ejecución-de-pruebas-integration-tests)
-7. [Seguridad y Estándares Técnicos](#-seguridad-y-estándares-técnicos)
-8. [Fases y Planificación del Desarrollo](#-fases-y-planificación-del-desarrollo)
+The protocol is designed to offer a secure, transparent, and non-inflationary staking model with fixed annual yields (Fixed APY) tiered by lock periods, funded through a dedicated community pool of 368,000,000 $YESHUA.
 
 ---
 
-## 🌟 Resumen del Ecosistema
+## 📖 Table of Contents
+1. [Ecosystem Overview](#-ecosystem-overview)
+2. [Business Requirements (Tokenomics)](#-business-requirements-tokenomics)
+3. [Staking Specifications & Rules](#-staking-specifications--rules)
+4. [System Architecture](#-system-architecture)
+5. [Project Structure](#-project-structure)
+6. [Development & Verification Commands](#-development--verification-commands)
+7. [Test Execution Plan & Metrics (Integration Tests)](#-test-execution-plan--metrics-integration-tests)
+8. [Security & Technical Standards](#-security--technical-standards)
 
-**YESHUA** es un utility y governance token con un suministro fijo e inmutable de **2,300,000,000 tokens** (simbolizando a cada cristiano en el mundo). La filosofía del token es **anti-especulativa** y orientada al **impacto social y desarrollo comunitario**.
+---
 
-### Parámetros Técnicos del Token
+## 🌟 Ecosystem Overview
+
+**YESHUA** is a utility and governance token with a fixed, immutable supply of **2,300,000,000 tokens** (symbolizing every Christian in the world). The token's philosophy is **anti-speculative** and focused on **social impact and community development**.
+
+### Technical Token Parameters
 *   **Ticker:** $YESHUA
-*   **Decimales:** 9 (máxima granularidad en Solana/SPL).
-*   **Estándar:** SPL Token compatible con Token-2022 (permite implementar *Transfer Hooks*).
-*   **Autoridades:** Las autoridades de emisión (*Mint Authority*) y congelamiento (*Freeze Authority*) son irrevocablemente eliminadas tras la creación inicial de los tokens para garantizar la descentralización.
+*   **Decimals:** 9 (maximum granularity on Solana/SPL).
+*   **Standard:** SPL Token / Token-2022 standard.
+*   **Authorities:** Mint Authority and Freeze Authority are irrevocably revoked after initial token creation to guarantee decentralization.
 
 ---
 
-## 📊 Requisitos de Negocio (Tokenomics)
+## 📊 Business Requirements (Tokenomics)
 
-### Distribución de la Comunidad
-De la asignación de **Comunidad + Ecosistema (32% del total)**, las recompensas de staking están financiadas de forma no inflacionaria:
-*   **Pool de Recompensas de Staking:** 368,000,000 $YESHUA.
-*   **Distribución:** Programada linealmente a lo largo de 48 meses (~7.67M de tokens/mes).
+### Community Distribution
+From the **Community + Ecosystem (32% of total)** allocation, staking rewards are non-inflationarily funded:
+*   **Staking Rewards Pool:** 368,000,000 $YESHUA.
+*   **Distribution:** Scheduled linearly over 48 months (~7.67M tokens/month).
 
 ---
 
-## 🔒 Especificaciones y Reglas de Staking
+## 🔒 Staking Specifications & Rules
 
-El contrato inteligente a implementar debe cumplir estrictamente con las siguientes reglas de negocio del *Whitepaper*:
+The smart contract strictly complies with the following business rules from the *Whitepaper*:
 
-### 1. Tiers de APY Fijo
-A diferencia de los modelos con retornos variables, YESHUA ofrece retornos garantizados basados en el periodo de bloqueo seleccionado por el usuario:
+### 1. Fixed APY Tiers
+Unlike variable return models, YESHUA offers guaranteed returns based on the lock period selected by the user:
 
-| Tier | Periodo de Bloqueo | APY Fijo | Propósito / Perfil de Usuario |
+| Tier | Lock Period | Fixed APY | Purpose / User Profile |
 | :--- | :---: | :---: | :--- |
-| **Tier 1** | 30 días | **2.777%** | Flexible, nuevos usuarios |
-| **Tier 2** | 90 días | **3.6101%** | Colaboradores a corto plazo |
-| **Tier 3** | 180 días | **4.1655%** | Miembros activos a mediano plazo |
-| **Tier 4** | 365 días | **4.9986%** | Defensores a largo plazo del protocolo (Techo absoluto) |
+| **Tier 1** | 30 days | **2.777%** | Flexible, new users |
+| **Tier 2** | 90 days | **3.6101%** | Short-term contributors |
+| **Tier 3** | 180 days | **4.1655%** | Medium-term active members |
+| **Tier 4** | 365 days | **4.9986%** | Long-term protocol advocates (Absolute Ceiling) |
 
-### 2. Penalización por Retiro Anticipado (*Early Unstake Penalty*)
-*   Si un usuario retira sus tokens depositados **antes** de que finalice el periodo de bloqueo de su Tier, se le aplica una **penalización del 50% sobre las recompensas acumuladas hasta la fecha**.
-*   Los tokens penalizados **no se destruyen ni se transfieren al equipo**, sino que **se reciclan y retornan al pool de recompensas de staking**, extendiendo la sostenibilidad económica del pool.
+### 2. Early Unstake Penalty
+*   If a user withdraws deposited tokens **before** their Tier's lock period ends, a **50% penalty is applied to rewards accumulated to date**.
+*   Penalized tokens are **neither burned nor transferred to the team**; instead, they are **recycled back into the staking rewards pool**, extending the economic sustainability of the pool.
 
-### 3. Periodo de Desvinculación (*Cooldown / Unbonding Period*)
-*   Una vez que el usuario solicita el retiro (*unstake*), los tokens entran en un estado de **unbonding durante 7 días**.
-*   Durante este periodo de 7 días, los tokens **no generan recompensas** y **no son transferibles** ni retirables de la bóveda.
-*   Este mecanismo mitiga los retiros masivos inesperados y la volatilidad de mercado súbita (*flash unstake-dump*).
+### 3. Cooldown / Unbonding Period
+*   Once the user requests an unstake, tokens enter an **unbonding state for 7 days**.
+*   During this 7-day period, tokens **do not earn rewards** and **cannot be transferred** or withdrawn from the vault.
+*   This mechanism mitigates unexpected mass withdrawals and sudden market volatility (*flash unstake-dump*).
 
-### 4. Capitalización Opcional (*Auto-compounding*)
-*   Se proporcionará una función en el contrato para permitir el auto-interés compuesto on-chain (*auto-compound*), reinvirtiendo automáticamente las recompensas devengadas en la misma posición de staking.
+### 4. Optional Auto-compounding
+*   A function is provided in the contract to enable on-chain auto-compounding, automatically reinvesting accrued rewards back into the same staking position.
 
-### 5. Regla de Wallet Cap (2% del Supply)
-*   **Límite Máximo:** Ninguna wallet individual puede poseer más de **46,000,000 $YESHUA (2% del suministro total)**.
-*   El contrato de staking (bóveda PDA) estará excluido de este límite para permitir el depósito acumulado de la comunidad.
+### 5. Wallet Cap Rule (2% of Supply)
+*   **Maximum Limit:** No single wallet may hold more than **46,000,000 $YESHUA (2% of total supply)**.
+*   The staking contract (PDA vault) is excluded from this limit to allow community deposits to accumulate.
 
 ---
 
-## 📐 Arquitectura del Sistema
+## 📐 System Architecture
 
-### Flujo de Staking del Usuario
+### User Staking Flow
 
 ```mermaid
 graph TD
-    A[Staker: Posee $YESHUA] -->|1. Stake Tokens| B(Inicializar Posición de Staking)
-    B -->|Transfiere tokens| C[(Bóveda PDA del Staking)]
+    A[Staker: Holds $YESHUA] -->|1. Stake Tokens| B(Initialize Stake Position)
+    B -->|Transfers tokens| C[(Staking PDA Vault)]
     
-    C --> D{¿Cumple Lock Period?}
+    C --> D{Meets Lock Period?}
     
-    D -->|SÍ: Completado| E[Unstake con 100% de Rewards]
-    D -->|NO: Retiro Anticipado| F[Early Unstake: 50% Penalty en Rewards]
+    D -->|YES: Completed| E[Unstake with 100% Rewards]
+    D -->|NO: Early Unstake| F[Early Unstake: 50% Reward Penalty]
     
-    F -->|50% Rewards Penalizados| G[(Reciclado al Pool de Staking)]
-    F -->|50% restante + Principal| H[Periodo de Cooldown: 7 días]
+    F -->|50% Penalized Rewards| G[(Recycled to Staking Pool)]
+    F -->|Remaining 50% + Principal| H[Cooldown Period: 7 days]
     E -->|Principal + 100% Rewards| H
     
-    H -->|Pasados los 7 días| I[Retiro Completado a Wallet]
+    H -->|After 7 days| I[Withdraw Completed to Wallet]
 ```
 
-### Modelo de Cuentas y Direcciones Derivadas (PDAs)
+### Account Model & Derived Addresses (PDAs)
 
-El programa se estructurará sobre Solana utilizando el framework **Anchor** para modelar el estado on-chain.
+The program is structured on Solana using the **Anchor** framework to model on-chain state.
 
 1.  **Staking Vault (PDA):**
-    *   Bóveda de token SPL de Solana que resguarda los tokens stakeados.
-    *   Semilla: `[b"yeshua-staking-vault"]`
+    *   Solana SPL token vault holding staked tokens.
+    *   Seed: `[b"yeshua-staking-vault"]`
 2.  **Stake Position Account (PDA):**
-    *   Representa la posición de staking individual de un usuario para un depósito específico.
-    *   Semilla: `[b"stake-position", staker_pubkey.as_ref(), position_index.to_le_bytes()]`
+    *   Represents an individual user's staking position for a specific deposit.
+    *   Seed: `[b"stake-position", staker_pubkey.as_ref(), position_index.to_le_bytes()]`
 3.  **User Position Counter (PDA):**
-    *   Cuenta que rastrea el número de posiciones activas/totales del usuario para poder derivar seeds únicas y secuenciales.
-    *   Semilla: `[b"user-position-counter", staker_pubkey.as_ref()]`
+    *   Account tracking total active/created positions for a user to derive unique sequential seeds.
+    *   Seed: `[b"user-position-counter", staker_pubkey.as_ref()]`
 
 ```mermaid
 classDiagram
@@ -127,86 +127,87 @@ classDiagram
 
 ---
 
-## 📁 Estructura del Proyecto
+## 📁 Project Structure
 
-El desarrollo del contrato inteligente se organizará con la estructura modular estándar de Anchor:
+The smart contract development is organized using standard modular Anchor structure:
 
 ```text
 yeshua-staking/
-├── Anchor.toml             # Configuración del entorno de Anchor
-├── Cargo.toml              # Metadatos del workspace de Rust
-├── package.json            # Scripts npm y dependencias de test en TS
+├── Anchor.toml             # Anchor environment configuration
+├── Cargo.toml              # Rust workspace metadata
+├── package.json            # npm scripts and TS test dependencies
 ├── programs/
-│   └── yeshua-staking/     # Contrato inteligente principal
+│   └── yeshua-staking/     # Main smart contract
 │       ├── Cargo.toml
 │       └── src/
-│           ├── lib.rs          # Punto de entrada principal y routing de instrucciones
-│           ├── errors.rs       # Códigos de error personalizados del protocolo
-│           ├── instructions/   # Lógica detallada por acción
+│           ├── lib.rs          # Main entry point and instruction routing
+│           ├── errors.rs       # Protocol custom error codes
+│           ├── instructions/   # Detailed instruction logic per action
 │           │   ├── mod.rs
-│           │   ├── initialize.rs # Inicialización del programa y bóveda
-│           │   ├── stake.rs      # Apertura de posición de staking
-│           │   ├── unstake.rs    # Cierre / Retiro con cálculo de penalidades
-│           │   └── claim.rs      # Reclamación de recompensas acumuladas
-│           └── state/          # Definición de cuentas de estado (structs)
+│           │   ├── initialize.rs # Program and vault initialization
+│           │   ├── stake.rs      # Stake position opening
+│           │   ├── unstake.rs    # Unstake / Closure with penalty calculation
+│           │   └── claim.rs      # Claim accumulated rewards
+│           └── state/          # State account definitions (structs)
 │               ├── mod.rs
 │               ├── position.rs
 │               └── counter.rs
 └── tests/
-    └── yeshua-staking.ts   # Suite de pruebas automatizadas en TypeScript
+    └── yeshua-staking.ts   # Automated TypeScript test suite
+```
 
 ---
 
-## 🛠️ Comandos de Desarrollo y Verificación
+## 🛠️ Development & Verification Commands
 
-Para trabajar en este repositorio, asegúrate de tener instalados **Rust**, **Solana CLI** y **Anchor**.
+To work on this repository, ensure you have **Rust**, **Solana CLI**, and **Anchor** installed.
 
-### 1. Clonar e Instalar Dependencias
-Asegúrate de estar en el directorio `yeshua-staking-program/`:
+### 1. Clone & Install Dependencies
+Ensure you are in the `yeshua-staking-program/` directory:
 ```bash
 cd yeshua-staking-program
 yarn install
 ```
 
-### 2. Compilar el Programa
-Asegúrate de estar en el directorio `yeshua-staking-program/` (donde se encuentra `Anchor.toml`). Para verificar la compilación y generar los tipos de TypeScript (IDL):
+### 2. Build the Program
+Ensure you are in the `yeshua-staking-program/` directory (where `Anchor.toml` is located). To verify compilation and generate TypeScript types (IDL):
 ```bash
 anchor build
 ```
 
-### 3. Ejecutar Pruebas Automatizadas
-Desde la carpeta `yeshua-staking-program/`, ejecuta la suite de pruebas en Mocha/TypeScript:
+### 3. Run Automated Tests
+From the `yeshua-staking-program/` directory, execute the Mocha/TypeScript test suite:
 ```bash
 anchor test
 ```
 
-### 4. Generar Cliente Codama
+### 4. Generate Codama Client
 
-El proyecto utiliza **Codama** (anteriormente Kinobi) para generar clientes ligeros de JavaScript/TypeScript adaptados al estándar de Solana Web3.js v2.0.
+The project uses **Codama** (formerly Kinobi) to generate lightweight JavaScript/TypeScript clients tailored to Solana Web3.js v2.0.
 
-Para generar el cliente, ejecuta el siguiente comando desde el directorio `yeshua-staking-program`:
+To generate the client, execute the following command from the `yeshua-staking-program` directory:
 ```bash
 source ~/.nvm/nvm.sh && npx ts-node scripts/create-codama-client.ts
 ```
-*(Nota: Si ya tienes `node` y `ts-node` en tu `PATH` global, puedes omitir la parte de `source ~/.nvm/nvm.sh` y ejecutar directamente `npx ts-node scripts/create-codama-client.ts`).*
+*(Note: If `node` and `ts-node` are in your global `PATH`, you can skip `source ~/.nvm/nvm.sh` and run `npx ts-node scripts/create-codama-client.ts` directly).*
 
-#### 🚨 Solución a Problemas Comunes de Compilación (Troubleshooting)
+#### 🚨 Troubleshooting Common Build Issues
 
-Si al intentar ejecutar el script de generación del cliente de Codama te encuentras con errores de compilación similares a:
+If you encounter compilation errors when running the Codama client script such as:
 - **`Cannot find module 'path' or its corresponding type declarations`** / **`Cannot find module 'fs'`**
 - **`Top-level 'await' expressions are only allowed when...`**
 - **`error TS2578: Unused '@ts-expect-error' directive.`**
 
-Sigue esta guía paso a paso para solucionarlos:
+Follow these steps to resolve them:
 
-1. **Instalar los tipos de Node.js**:
-   Asegúrate de tener instalados los tipos de Node en el proyecto como dependencia de desarrollo:
+1. **Install Node types**:
+   Ensure Node types are installed as a development dependency:
    ```bash
    yarn add -D @types/node
    ```
 
-2. **Habilitar los tipos de Node en `tsconfig.json`**:
-   Abre [tsconfig.json](./yeshua-staking-program/tsconfig.json) y añade `"node"` al arreglo de `"types"` dentro de `compilerOptions`:
+2. **Enable Node types in `tsconfig.json`**:
+   Open [tsconfig.json](./yeshua-staking-program/tsconfig.json) and add `"node"` to the `"types"` array inside `compilerOptions`:
    ```json
    "compilerOptions": {
      "types": [
@@ -217,8 +218,8 @@ Sigue esta guía paso a paso para solucionarlos:
    }
    ```
 
-3. **Envolver la ejecución en una función asíncrona (`main`)**:
-   Para evitar problemas de soporte de *Top-level await* en entornos CommonJS (estándar en Anchor), el script [create-codama-client.ts](./yeshua-staking-program/scripts/create-codama-client.ts) debe envolver sus llamadas asíncronas dentro de una función `main`:
+3. **Wrap execution in an async function (`main`)**:
+   To avoid Top-level await support issues in CommonJS environments (standard in Anchor), [create-codama-client.ts](./yeshua-staking-program/scripts/create-codama-client.ts) should wrap its async calls inside a `main` function:
    ```typescript
    const main = async () => {
        const idl = await loadAnchorIDL();
@@ -233,134 +234,112 @@ Sigue esta guía paso a paso para solucionarlos:
    });
    ```
 
-4. **Remover directivas `@ts-expect-error` redundantes**:
-   Una vez que TypeScript tiene acceso a las declaraciones de tipos correctas y el archivo compila sin problemas, la directiva `// @ts-expect-error` que estuviera silenciando errores anteriores causará un error `TS2578 (Unused '@ts-expect-error' directive)`. Remueve el comentario para que compile limpiamente.
+4. **Remove redundant `@ts-expect-error` directives**:
+   Once TypeScript has access to correct type declarations and compiles cleanly, remove any `// @ts-expect-error` comments to avoid `TS2578` errors.
 
 ---
 
-## 🧪 Plan y Métricas de Ejecución de Pruebas (Integration Tests)
+## 🧪 Test Execution Plan & Metrics (Integration Tests)
 
-El repositorio incluye una suite de pruebas de integración automatizadas en TypeScript ([yeshua-staking-program.ts](yeshua-staking-program/tests/yeshua-staking-program.ts)) que simula el ciclo de vida del staking para dos inversores independientes bajo la red local.
+The repository includes an automated TypeScript integration test suite ([yeshua-staking-program.ts](yeshua-staking-program/tests/yeshua-staking-program.ts)) simulating the staking lifecycle for two independent investors on a local cluster.
 
-A continuación se detallan las métricas y los flujos exactos ejecutados en las pruebas para facilitar su seguimiento e inspección:
+Below are the exact metrics and execution flows tested:
 
-### 👥 Estado Inicial de Cuentas
-*   **Investor A:** Balance Inicial = `10.000000000 YESHUA` ($10,000,000,000$ lamports)
-*   **Investor B:** Balance Inicial = `10.000000000 YESHUA` ($10,000,000,000$ lamports)
-*   **Bóveda de Recompensas (Reward Vault):** Fondeada con `1,000.000000000 YESHUA`
+### 👥 Initial Account State
+*   **Investor A:** Initial Balance = `10.000000000 YESHUA` (10,000,000,000 lamports)
+*   **Investor B:** Initial Balance = `10.000000000 YESHUA` (10,000,000,000 lamports)
+*   **Reward Vault:** Funded with `1,000.000000000 YESHUA`
 
 ---
 
-### 🛤️ Flujo Paso a Paso y Métricas Esperadas
+### 🛤️ Step-by-Step Flow & Expected Metrics
 
-#### [Paso 1] STAKE (T = 0s)
-*   **Investor A** realiza un stake de **`1.000000000 YESHUA`** en **Tier 1** (APY Fijo: 2.777%, Bloqueo: 30 días).
-    *   *Rendimiento esperado a madurez (30 días):* `2,282,465 lamports`
-*   **Investor B** realiza un stake de **`3.000000000 YESHUA`** en **Tier 4** (APY Fijo: 4.9986%, Bloqueo: 365 días).
-    *   *Rendimiento esperado al realizar Unstake Temprano (a los 3s, con penalidad del 50%):* `7 lamports`
-*   **Saldos Post-Stake:**
+#### [Step 1] STAKE (T = 0s)
+*   **Investor A** stakes **`1.000000000 YESHUA`** in **Tier 1** (Fixed APY: 2.777%, Lock: 30 days).
+    *   *Expected yield at maturity (30 days):* `2,282,465 lamports`
+*   **Investor B** stakes **`3.000000000 YESHUA`** in **Tier 4** (Fixed APY: 4.9986%, Lock: 365 days).
+    *   *Expected yield when early unstaking (at 3s, with 50% penalty):* `7 lamports`
+*   **Post-Stake Balances:**
     *   *Investor A:* `9.000000000 YESHUA`
     *   *Investor B:* `7.000000000 YESHUA`
-    *   *Bóveda del Staking:* `4.000000000 YESHUA`
+    *   *Staking Vault:* `4.000000000 YESHUA`
 
-#### [Paso 2] WAIT & CLAIM (T = 3.1s)
-*   Se realiza una pausa de 3 segundos (el tiempo de bloqueo del Tier 1 y 4 no ha expirado).
-*   **Investor A** reclama las recompensas acumuladas de su posición en Tier 1 (Posición Index 0):
-    *   *Recompensa Mínima Esperada (3s):* `2 lamports` (puede subir a **`3 lamports`** si por latencia del validador transcurren 4 segundos de tiempo de bloque).
-    *   *Balance Post-Claim:* `~9.000000002` a `9.000000003 YESHUA`
-*   **Investor B** reclama las recompensas acumuladas de su posición en Tier 4 (Posición Index 0):
-    *   *Recompensa Mínima Esperada (3s):* `14 lamports` (puede subir a **`19 lamports`** si transcurren 4 segundos de tiempo de bloque).
-    *   *Balance Post-Claim:* `~7.000000014` a `7.000000019 YESHUA`
+#### [Step 2] WAIT & CLAIM (T = 3.1s)
+*   A 3-second pause occurs (Tier 1 & 4 lock periods have not expired).
+*   **Investor A** claims accumulated rewards for Tier 1 position (Index 0):
+    *   *Expected Minimum Reward (3s):* `2 lamports` (may rise to `3 lamports` due to block time latency).
+    *   *Post-Claim Balance:* `~9.000000002` to `9.000000003 YESHUA`
+*   **Investor B** claims accumulated rewards for Tier 4 position (Index 0):
+    *   *Expected Minimum Reward (3s):* `14 lamports` (may rise to `19 lamports` due to block time latency).
+    *   *Post-Claim Balance:* `~7.000000014` to `7.000000019 YESHUA`
 
-#### [Paso 3] UNSTAKE (T = 3.2s)
-*   **Investor A** realiza un *Unstake* de su posición. Al ser un retiro temprano (antes de los 30 días):
-    *   Se le aplica la **penalización del 50%** sobre las nuevas recompensas acumuladas desde el último reclamo.
-    *   Se desactiva la posición y se inicia el periodo de **cooldown de 7 días**.
-*   **Investor B** realiza un *Unstake* de su posición. Al ser un retiro temprano (antes de los 365 días):
-    *   Se le aplica la **penalización del 50%** sobre las nuevas recompensas acumuladas desde el último reclamo.
-    *   Se desactiva la posición y se inicia el periodo de **cooldown de 7 días**.
+#### [Step 3] UNSTAKE (T = 3.2s)
+*   **Investor A** unstakes position (early withdrawal before 30 days):
+    *   **50% penalty** applied to newly accrued rewards since last claim.
+    *   Position deactivated and **7-day cooldown** begins.
+*   **Investor B** unstakes position (early withdrawal before 365 days):
+    *   **50% penalty** applied to newly accrued rewards since last claim.
+    *   Position deactivated and **7-day cooldown** begins.
 
-#### [Paso 4] COOLDOWN WAIT & WITHDRAW (T = 13.5s)
-*   El test realiza un intento de retiro inmediato de fondos post-unstake, el cual **falla con el error `CooldownNotElapsed`** debido a que los 7 días de cooldown no han transcurrido.
-*   En entornos de producción o pruebas largas, una vez transcurridos los 7 días de cooldown, los inversionistas pueden retirar exitosamente su principal depositado más las recompensas acumuladas no penalizadas.
+#### [Step 4] COOLDOWN WAIT & WITHDRAW (T = 13.5s)
+*   The test attempts immediate withdrawal post-unstake, which **fails with `CooldownNotElapsed`** error because 7 days have not elapsed.
+*   In production or long test environments, once 7 days pass, investors successfully withdraw deposited principal plus unpenalized accumulated rewards.
 
-### ⚡ Configuración de Pruebas Rápidas (Rama: staking-fast)
+### ⚡ Fast Test Configuration (`staking-fast` branch)
 
-Para facilitar una validación funcional expedita del ciclo completo (incluyendo el retiro exitoso de capital y recompensas), se ha creado la rama de desarrollo rápido **`staking-fast`**.
+To facilitate rapid functional testing of the full cycle (including successful withdrawal of capital and rewards), the `staking-fast` development branch is provided.
 
-### ⚡ Configuración de Pruebas Rápidas (Rama: staking-fast)
+#### 🕒 Time Reduction
+On this branch, contract time configuration parameters (`init_config.rs`) are modified to simulate short periods instead of production times:
 
-Para facilitar una validación funcional expedita del ciclo completo (incluyendo el retiro exitoso de capital y recompensas), se ha creado la rama de desarrollo rápido **`staking-fast`**.
-
-#### 🕒 Reducción de Tiempos
-En esta rama, los parámetros de tiempo de la configuración se modifican a nivel del contrato inteligente (`init_config.rs`) para simular periodos cortos en lugar de los tiempos de producción:
-
-| Parámetro | Tiempo en Producción (`dev`) | Tiempo en Pruebas Rápidas (`staking-fast`) |
+| Parameter | Production Time (`dev`) | Fast Test Time (`staking-fast`) |
 | :--- | :---: | :---: |
-| **Tier 1 Lock** | 30 días | **3 segundos** |
-| **Tier 2 Lock** | 90 días | **10 segundos** |
-| **Tier 3 Lock** | 180 días | **20 segundos** |
-| **Tier 4 Lock** | 365 días | **30 segundos** |
-| **Cooldown Period** | 7 días | **10 segundos** |
+| **Tier 1 Lock** | 30 days | **3 seconds** |
+| **Tier 2 Lock** | 90 days | **10 seconds** |
+| **Tier 3 Lock** | 180 days | **20 seconds** |
+| **Tier 4 Lock** | 365 days | **30 seconds** |
+| **Cooldown Period** | 7 days | **10 seconds** |
 
-#### 🛣️ Comportamiento y Métricas en `staking-fast`
+#### 🛣️ Behavior & Metrics in `staking-fast`
 
-Cuando ejecutes la suite de pruebas bajo la rama `staking-fast`, el flujo se modifica de la siguiente manera y **todos los tests (incluyendo los de retiro exitoso) pasan al 100% (0 fallas)**:
+When running the test suite under the `staking-fast` branch, the flow behaves as follows with **100% passing tests (0 failures)**:
 
-*   **Paso 1 (Stake):** Los inversionistas realizan sus depósitos de 1 YESHUA (A) y 3 YESHUA (B).
-*   **Paso 2 (Wait & Claim - T = 3.1s):**
-    *   La pausa de 3.1 segundos es **mayor** al periodo de bloqueo de Tier 1 (3s). Por lo tanto, el depósito de **Investor A** ha madurado (*on-time*). El depósito de **Investor B** en Tier 4 (30s) sigue bloqueado (*early*).
-    *   **Investor A** reclama **2 lamports** (su recompensa deja de acumularse al llegar a los 3s de madurez).
-    *   **Investor B** reclama **14 lamports** (o **19 lamports** si por latencia se calculan 4s enteros).
-*   **Paso 3 (Unstake - T = 3.2s):**
-    *   **Investor A** realiza el *Unstake* de su posición madura (Tier 1). Se procesa sin penalidades (0%). Comienza el cooldown de 10 segundos.
-    *   **Investor B** realiza el *Unstake* de su posición bloqueada (Tier 4). Se procesa con penalidad del 50% sobre los residuos acumulados desde el paso anterior. Comienza el cooldown de 10 segundos.
-*   **Paso 4 (Withdraw - T = 13.7s):**
-    *   El test realiza una pausa de **10.5 segundos** en Node.js.
-    *   Dado que el cooldown en `staking-fast` es de 10 segundos, **este tiempo ha expirado exitosamente**.
-    *   Las llamadas a `withdraw` de ambos usuarios **se ejecutan con éxito** y la suite de pruebas completa se aprueba con cero fallas.
-    *   **Saldos Finales Esperados Post-Retiro:**
-        *   *Investor A:* `10.000000002` (o `10.000000003`) YESHUA (recupera su 1 YESHUA de principal + 2/3 lamports de recompensa).
-        *   *Investor B:* `10.000000014` (o `10.000000016` según latencia) YESHUA (recupera sus 3 YESHUA de principal + 14 lamports reclamados anteriormente + 0/2 lamports de recompensa acumulada remanente).
-
-#### 📊 Resultados de la Corrida de Pruebas Real (`staking-fast`)
-
-En la corrida de pruebas local realizada tras el reinicio del validador, se obtuvieron las siguientes métricas exactas, confirmando el correcto funcionamiento del smart contract:
-
-1. **Reclamo de Recompensas (Paso 2):**
-   * **Investor A (Tier 1):** Reclamó **`2 lamports`** ($0.000000002$ YESHUA).
-   * **Investor B (Tier 4):** Reclamó **`14 lamports`** ($0.000000014$ YESHUA).
-2. **Desacumulado Post-Unstake (Paso 3):**
-   * **Investor A:** Posición desactivada con **`0 lamports`** acumulados pendientes (recompensas completamente reclamadas y maduradas).
-   * **Investor B:** Posición desactivada con **`0 lamports`** (o **`2 lamports`** según latencia) acumulados remanentes tras aplicar la **penalización del 50%** por retiro anticipado.
-3. **Retiro y Saldos Finales (Paso 4):**
-   * El cooldown de 10 segundos transcurrió correctamente y se liberaron las transferencias.
-   * **Investor A Balance Final:** **`10.000000002 YESHUA`** ($10,000,000,002$ lamports).
-   * **Investor B Balance Final:** **`10.000000014 YESHUA`** ($10,000,000,014$ lamports).
+*   **Step 1 (Stake):** Investors deposit 1 YESHUA (A) and 3 YESHUA (B).
+*   **Step 2 (Wait & Claim - T = 3.1s):**
+    *   The 3.1s pause is greater than Tier 1 lock (3s). Investor A deposit has matured (*on-time*). Investor B Tier 4 (30s) remains locked (*early*).
+    *   **Investor A** claims **2 lamports** (rewards stop accruing upon reaching 3s maturity).
+    *   **Investor B** claims **14 lamports** (or **19 lamports** if 4 full seconds elapse due to latency).
+*   **Step 3 (Unstake - T = 3.2s):**
+    *   **Investor A** unstakes matured position (Tier 1). Processed with 0% penalty. 10-second cooldown starts.
+    *   **Investor B** unstakes locked position (Tier 4). Processed with 50% penalty on rewards accumulated since previous step. 10-second cooldown starts.
+*   **Step 4 (Withdraw - T = 13.7s):**
+    *   Test pauses 10.5 seconds in Node.js.
+    *   Since `staking-fast` cooldown is 10 seconds, time has successfully expired.
+    *   `withdraw` calls for both users **execute successfully** and test suite passes cleanly.
+    *   **Expected Final Balances:**
+        *   *Investor A:* `10.000000002` (or `10.000000003`) YESHUA (recovers 1 YESHUA principal + 2/3 lamports reward).
+        *   *Investor B:* `10.000000014` (or `10.000000016`) YESHUA (recovers 3 YESHUA principal + 14 lamports previously claimed + 0/2 lamports remaining reward).
 
 > [!NOTE]
-> Las variaciones en las recompensas finales (ej. 10.000000034 vs 10.000000040) son completamente normales en Solana y dependen de si transcurrió un nuevo bloque entre las transacciones de Reclamo y Unstake del inversor. Si se procesan en el mismo bloque, el remanente acumulado es 0 lamports.
+> Final reward variations (e.g. 10.000000034 vs 10.000000040) are normal on Solana depending on whether a new block occurred between Claim and Unstake transactions. If processed in the same block, remaining accrued rewards are 0 lamports.
 
 ---
 
-## 🛡️ Seguridad y Estándares Técnicos
+## 🛡️ Security & Technical Standards
 
-Para garantizar la integridad y seguridad del protocolo de staking en la Solana Virtual Machine (SVM), se aplicarán los siguientes estándares rigurosamente:
+To ensure the integrity and security of the staking protocol on the Solana Virtual Machine (SVM), the following standards are strictly applied:
 
-1.  **Protección de Aritmética (Checked Math):**
-    *   Todos los cálculos de tiempo transcurrido, recompensas de APY fijos, penalizaciones del 50%, y sumas/restas de balances se realizarán obligatoriamente utilizando operaciones seguras en Rust (`checked_add`, `checked_sub`, `checked_mul`, `checked_div`).
-2.  **Validación de Cuentas (Constraint Checks):**
-    *   Uso estricto de validadores y macros de Anchor (`#[account(mut, has_one = ...)]`, `seeds = [...]`, `bump`) para prevenir ataques de sustitución de cuentas (*Account Substitution*).
-3.  **Prevención de Reentrancy y Doble Inicialización:**
-    *   Lógica estructurada siguiendo el patrón *Checks-Effects-Interactions*.
-    *   Validaciones nativas de Anchor para discriminar cuentas e impedir inicializaciones duplicadas.
-4.  **Circuito de Pausa de Emergencia (Emergency Pause):**
-    *   Se implementa la instrucción `toggle_pause(paused)`, que permite a la cuenta administradora global (Multisig 3/5 o DAO) activar el estado de pausa.
-    *   Cuando el contrato está pausado (`is_paused = true`), las operaciones del ciclo de vida del staking (`stake`, `unstake`, `claim_rewards` y `withdraw`) se deshabilitan inmediatamente para prevenir manipulación o drenaje en caso de incidentes.
-5.  **Mecanismo de Retiro Seguro (Principal Protegido):**
-    *   La lógica de retiro (`withdraw`) ha sido optimizada para verificar la liquidez disponible en el `reward_vault`. Si el vault está vacío o subfondeado, se pagan únicamente las recompensas que se puedan cubrir, pero **se transfiere el 100% del principal del usuario y se cierra la cuenta con éxito**, evitando que el capital quede bloqueado debido a insolvencias del pool de recompensas.
-6.  **Auditoría de Código:**
-    *   El código entregado pasará por una **auditoría externa de primer nivel** previa al despliegue en Mainnet. Todas las vulnerabilidades de severidad Media, Alta o Crítica serán resueltas.
-
----
-
+1.  **Checked Math Protection:**
+    *   All calculations for elapsed time, fixed APY rewards, 50% penalties, and balance additions/subtractions strictly use safe Rust operations (`checked_add`, `checked_sub`, `checked_mul`, `checked_div`).
+2.  **Account Validation (Constraint Checks):**
+    *   Strict use of Anchor validators and macros (`#[account(mut, has_one = ...)]`, `seeds = [...]`, `bump`) to prevent Account Substitution attacks.
+3.  **Reentrancy & Double Initialization Prevention:**
+    *   Logic structured following the *Checks-Effects-Interactions* pattern.
+    *   Native Anchor account discriminators to prevent duplicate account initialization.
+4.  **Emergency Pause Circuit:**
+    *   Includes `toggle_pause(paused)` instruction enabling global admin (Multisig 3/5 or DAO) to pause the protocol.
+    *   When paused (`is_paused = true`), staking operations (`stake`, `unstake`, `claim_rewards`, `withdraw`) are disabled immediately.
+5.  **Safe Withdrawal Mechanism (Protected Principal):**
+    *   `withdraw` logic checks available liquidity in `reward_vault`. If underfunded, it pays coverable rewards but **transfers 100% of user principal and closes the account successfully**, preventing capital lockup due to reward pool insolvency.
+6.  **Code Audit:**
+    *   Code will undergo a top-tier external audit prior to Mainnet deployment.

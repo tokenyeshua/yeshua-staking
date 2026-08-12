@@ -60,7 +60,7 @@ pub fn compound<'info>(ctx: Context<'_, '_, '_, 'info, Compound<'info>>) -> Resu
     let staking_config_bump = ctx.accounts.staking_config.bump;
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
 
-    crate::utils::invoke_transfer_checked_with_remaining_accounts(
+    crate::utils::invoke_transfer_checked(
         &ctx.accounts.token_program.to_account_info(),
         &ctx.accounts.reward_vault.to_account_info(),
         &ctx.accounts.yeshua_mint.to_account_info(),
@@ -69,7 +69,6 @@ pub fn compound<'info>(ctx: Context<'_, '_, '_, 'info, Compound<'info>>) -> Resu
         signer_seeds,
         total_to_compound,
         ctx.accounts.yeshua_mint.decimals,
-        ctx.remaining_accounts,
     )?;
 
     Ok(())
