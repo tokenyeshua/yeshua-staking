@@ -2,42 +2,55 @@ use crate::state::*;
 
 use anchor_lang::prelude::*;
 use anchor_spl::{
-    associated_token::AssociatedToken,
-    token_2022::Token2022,
-    token_interface::{Mint, TokenAccount},
+    associated_token::AssociatedToken, token_2022::Token2022, token_interface::{Mint, TokenAccount},
 };
+use anchor_spl::token_2022::spl_token_2022::extension::StateWithExtensions;
+use anchor_spl::token_2022::spl_token_2022::state::Mint as mint_state;
+use crate::errors::ErrorCode;
+use crate::constants::ADMIN_PUBKEY;
 
 pub const TIER_LIST: &[Tier] = &[
     Tier {
         id: 1,
-        lock_period: 30 * 24 * 60 * 60, // 30 días
+        lock_period: 30 * 24 * 60 * 60, // 30 days
         apy: 27770,                     // 2.777% APY
     },
     Tier {
         id: 2,
-        lock_period: 90 * 24 * 60 * 60, // 90 días
+        lock_period: 90 * 24 * 60 * 60, // 90 days
         apy: 36101,                     // 3.6101% APY
     },
     Tier {
         id: 3,
-        lock_period: 180 * 24 * 60 * 60, // 180 días
+        lock_period: 180 * 24 * 60 * 60, // 180 days
         apy: 41655,                     // 4.1655% APY
     },
     Tier {
         id: 4,
-        lock_period: 365 * 24 * 60 * 60, // 365 días
-        apy: 49986,                     // 4.9986% APY (Techo absoluto)
+        lock_period: 365 * 24 * 60 * 60, // 365 days
+        apy: 49986,                     // 4.9986% APY (Absolute ceiling)
     },
 ];
 
 pub fn init_config(ctx: Context<InitConfig>) -> Result<()> {
+    let mint_account_info = ctx.accounts.yeshua_mint.to_account_info();
+    let mint_data = mint_account_info.try_borrow_data()?;
+    let mint_state = StateWithExtensions::<mint_state>::unpack(&mint_data)?;
+
+    // Validar que no contenga freeze_authority si se requiere inmutabilidad total
+    require!(
+        mint_state.base.freeze_authority.is_none(),
+        ErrorCode::FreezeAuthorityNotRevoked
+    );
+
     //1. Init staking config
     let staking_config = &mut ctx.accounts.staking_config;
     staking_config.admin = ctx.accounts.admin.key();
     staking_config.yeshua_mint = ctx.accounts.yeshua_mint.key();
     staking_config.staking_vault = ctx.accounts.staking_vault.key();
+    staking_config.reward_vault = ctx.accounts.reward_vault.key();
     staking_config.early_unstake_penalty_pct = 5000;
-    staking_config.cooldown_period = 7 * 24 * 60 * 60; // 7 días en segundos (604,800)
+    staking_config.cooldown_period = 7 * 24 * 60 * 60; // 7 days in seconds (604,800)
     staking_config.is_paused = false;
     staking_config.tier_list = TIER_LIST.to_vec();
     staking_config.bump = ctx.bumps.staking_config;
@@ -46,12 +59,12 @@ pub fn init_config(ctx: Context<InitConfig>) -> Result<()> {
 
 #[derive(Accounts)]
 pub struct InitConfig<'info> {
-    #[account(mut)]
+    #[account(mut, constraint = admin.key() == ADMIN_PUBKEY @ ErrorCode::UnauthorizedAdmin)]
     pub admin: Signer<'info>,
     #[account(init, payer = admin, space = 8 + StakingConfig::INIT_SPACE, seeds = [b"staking_config"], bump )]
     pub staking_config: Account<'info, StakingConfig>,
     #[account(
-        init_if_needed,
+        init,
         payer = admin,
         associated_token::mint = yeshua_mint,
         associated_token::authority = staking_config,
@@ -59,7 +72,7 @@ pub struct InitConfig<'info> {
     )]
     pub staking_vault: InterfaceAccount<'info, TokenAccount>,
     #[account(                                                                                                                                                                             
-        init_if_needed,                                                                                                                                                                    
+        init,                                                                                                                                                                    
         payer = admin,                                                                                                                                                                     
         token::mint = yeshua_mint,                                                                                                                                                         
         token::authority = staking_config,                                                                                                                                                 

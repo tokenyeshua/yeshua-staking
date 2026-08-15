@@ -33,7 +33,7 @@ impl StakePosition {
             .checked_mul(apy as u128).ok_or(error!(crate::errors::ErrorCode::MathOverflow))?
             .checked_mul(elapsed_time as u128).ok_or(error!(crate::errors::ErrorCode::MathOverflow))?;
 
-        let denominator = 31536000000000u128; // 365 * 24 * 3600 * 1000000 (precisión de 4 decimales)
+        let denominator = 31536000000000u128; // 365 * 24 * 3600 * 1000000 (4-decimal precision)
 
         let pending = numerator
             .checked_div(denominator)
@@ -43,7 +43,7 @@ impl StakePosition {
     }
 }
 
-// Se crea una sola vez por usuario
+// Created once per user
 #[account]
 #[derive(InitSpace)]
 pub struct UserPositionCounter {

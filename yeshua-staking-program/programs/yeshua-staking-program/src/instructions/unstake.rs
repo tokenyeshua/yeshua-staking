@@ -3,7 +3,10 @@ use crate::state::*;
 use anchor_lang::prelude::*;
 
 pub fn unstake(ctx: Context<Unstake>) -> Result<()> {
-    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+    require!(
+        !ctx.accounts.staking_config.is_paused,
+        ErrorCode::ProgramPaused
+    );
 
     let current_time = Clock::get()?.unix_timestamp;
     let stake_position = &mut ctx.accounts.stake_position;
@@ -31,10 +34,13 @@ pub fn unstake(ctx: Context<Unstake>) -> Result<()> {
         .ok_or(error!(ErrorCode::MathOverflow))?;
 
     if current_time < stake_position.lock_end {
-        // Early Unstake: 50% penalty on total accumulated rewards
-        let penalty = total_rewards
-            .checked_div(2)
-            .ok_or(error!(ErrorCode::MathOverflow))?;
+        // Early Unstake: Apply early_unstake_penalty_pct (in Basis Points, e.g. 5000 = 50%)
+        let penalty_pct = ctx.accounts.staking_config.early_unstake_penalty_pct as u128;
+        let penalty = (total_rewards as u128)
+            .checked_mul(penalty_pct)
+            .ok_or(error!(ErrorCode::MathOverflow))?
+            .checked_div(10000)
+            .ok_or(error!(ErrorCode::MathOverflow))? as u64;
 
         let remaining_rewards = total_rewards
             .checked_sub(penalty)

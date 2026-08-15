@@ -4,10 +4,16 @@ use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_2022::Token2022,
-    token_interface::{self, Mint, TokenAccount, TransferChecked},
+    token_interface::{ Mint, TokenAccount},
 };
 
-pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
+pub fn stake<'info>(ctx: Context<'_, '_, '_, 'info, Stake<'info>>, amount: u64, tier_id: u8) -> Result<()> {
+    require!(amount > 0, ErrorCode::InvalidAmount);
+    require!(
+        tier_id >= 1 && tier_id <= 4,
+        ErrorCode::InvalidTier
+    );
+
     require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
 
     //1. Select tier
@@ -36,19 +42,17 @@ pub fn stake(ctx: Context<Stake>, amount: u64, tier_id: u8) -> Result<()> {
     stake_position.index = current_index;
     stake_position.auto_compound = false;
 
-    //4. Transfer tokens
-    let transfer_accounts = TransferChecked {
-        from: ctx.accounts.investor_token_account.to_account_info(),
-        mint: ctx.accounts.yeshua_mint.to_account_info(),
-        to: ctx.accounts.staking_vault.to_account_info(),
-        authority: ctx.accounts.investor.to_account_info(),
-    };
-
-    let cpi_program = ctx.accounts.token_program.to_account_info();
-
-    let cpi_ctx = CpiContext::new(cpi_program, transfer_accounts);
-    
-    token_interface::transfer_checked(cpi_ctx, amount, ctx.accounts.yeshua_mint.decimals)?;
+    //4. Transfer tokens using standard SPL Token-2022 transfer checked
+    crate::utils::invoke_transfer_checked(
+        &ctx.accounts.token_program.to_account_info(),
+        &ctx.accounts.investor_token_account.to_account_info(),
+        &ctx.accounts.yeshua_mint.to_account_info(),
+        &ctx.accounts.staking_vault.to_account_info(),
+        &ctx.accounts.investor.to_account_info(),
+        &[],
+        amount,
+        ctx.accounts.yeshua_mint.decimals,
+    )?;
 
     Ok(())
 }
@@ -64,13 +68,19 @@ pub struct Stake<'info> {
         associated_token::token_program = token_program,
     )]
     pub investor_token_account: InterfaceAccount<'info, TokenAccount>,
-    #[account(mut, seeds = [b"staking_config"], bump )]
+    #[account(
+        seeds = [b"staking_config"],
+        bump = staking_config.bump,
+        has_one = yeshua_mint @ ErrorCode::WrongYeshuaMint,
+        has_one = staking_vault @ ErrorCode::UnauthorizedStakingVault,
+    )]   
     pub staking_config: Account<'info, StakingConfig>,
     #[account(
         mut,
         associated_token::mint = yeshua_mint,
         associated_token::authority = staking_config,
         associated_token::token_program = token_program,
+        address = staking_config.staking_vault @ ErrorCode::UnauthorizedStakingVault,
     )]
     pub staking_vault: InterfaceAccount<'info, TokenAccount>,
     #[account(         
@@ -82,13 +92,14 @@ pub struct Stake<'info> {
     )]                                                                                                                                                                                     
     pub user_position_counter: Account<'info, UserPositionCounter>,
     #[account(                                                                                                                                                                             
-        init_if_needed,                                                                                                                                                                    
+        init,                                                                                                                                                                    
         payer = investor,
         space = 8 + StakePosition::INIT_SPACE,                                                                                                                                            
         seeds = [b"stake_position", investor.key().as_ref(), &user_position_counter.count.to_le_bytes()],                                                                                                                                                         
         bump                                                                                                                                                                               
     )]                                                                                                                                                                                     
     pub stake_position: Account<'info, StakePosition>,
+    #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
 
     pub token_program: Program<'info, Token2022>,

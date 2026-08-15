@@ -4,17 +4,29 @@ use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_2022::Token2022,
-    token_interface::{self, Mint, TokenAccount, TransferChecked},
+    token_interface::{Mint, TokenAccount},
 };
 
-pub fn compound(ctx: Context<Compound>) -> Result<()> {
-    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+pub fn compound<'info>(ctx: Context<'_, '_, '_, 'info, Compound<'info>>) -> Result<()> {
+    require!(
+        !ctx.accounts.staking_config.is_paused,
+        ErrorCode::ProgramPaused
+    );
 
     let current_time = Clock::get()?.unix_timestamp;
     let stake_position = &mut ctx.accounts.stake_position;
     require!(stake_position.is_active, ErrorCode::PositionAlreadyInactive);
+    require!(
+        stake_position.auto_compound,
+        ErrorCode::PositionCompoundInactive
+    );
 
-    // 1. Obtener APY del tier
+    require!(
+        current_time > stake_position.lock_end,
+        ErrorCode::PositionStillLocked
+    );
+
+    // 1. Get tier APY
     let tier_selected = ctx
         .accounts
         .staking_config
@@ -23,8 +35,9 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
         .find(|t| t.id == stake_position.tier)
         .ok_or(error!(ErrorCode::InvalidTier))?;
 
-    // 2. Calcular rewards acumulados
-    let pending_rewards = stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?;
+    // 2. Calculate accumulated rewards
+    let pending_rewards =
+        stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?;
     let total_to_compound = stake_position
         .rewards_accumulated
         .checked_add(pending_rewards)
@@ -34,28 +47,29 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
         return Ok(());
     }
 
-    // 3. Modificar la posición (sumar rewards al principal y resetear acumulador)
+    // 3. Modify position (add rewards to principal and reset accumulator)
     stake_position.amount = stake_position
         .amount
         .checked_add(total_to_compound)
         .ok_or(error!(ErrorCode::MathOverflow))?;
+
     stake_position.rewards_accumulated = 0;
     stake_position.last_claimed_at = std::cmp::min(current_time, stake_position.lock_end);
 
-    // 4. Transferir tokens de recompensa del reward_vault al staking_vault
-    let transfer_accounts = TransferChecked {
-        from: ctx.accounts.reward_vault.to_account_info(),
-        mint: ctx.accounts.yeshua_mint.to_account_info(),
-        to: ctx.accounts.staking_vault.to_account_info(),
-        authority: ctx.accounts.staking_config.to_account_info(),
-    };
-    let cpi_program = ctx.accounts.token_program.to_account_info();
-
+    // 4. Transfer reward tokens from reward_vault to staking_vault
     let staking_config_bump = ctx.accounts.staking_config.bump;
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
 
-    let cpi_ctx = CpiContext::new_with_signer(cpi_program, transfer_accounts, signer_seeds);
-    token_interface::transfer_checked(cpi_ctx, total_to_compound, ctx.accounts.yeshua_mint.decimals)?;
+    crate::utils::invoke_transfer_checked(
+        &ctx.accounts.token_program.to_account_info(),
+        &ctx.accounts.reward_vault.to_account_info(),
+        &ctx.accounts.yeshua_mint.to_account_info(),
+        &ctx.accounts.staking_vault.to_account_info(),
+        &ctx.accounts.staking_config.to_account_info(),
+        signer_seeds,
+        total_to_compound,
+        ctx.accounts.yeshua_mint.decimals,
+    )?;
 
     Ok(())
 }
@@ -63,9 +77,13 @@ pub fn compound(ctx: Context<Compound>) -> Result<()> {
 #[derive(Accounts)]
 pub struct Compound<'info> {
     #[account(mut)]
-    pub investor: Signer<'info>, // El inversor siempre firma y paga la transacción
+    pub investor: Signer<'info>, // Investor always signs and pays transaction fee
 
-    #[account(seeds = [b"staking_config"], bump = staking_config.bump)]
+    #[account(
+        seeds = [b"staking_config"], bump = staking_config.bump, 
+        has_one = yeshua_mint @ ErrorCode::WrongYeshuaMint,
+        has_one = staking_vault @ ErrorCode::UnauthorizedStakingVault,
+    )]
     pub staking_config: Account<'info, StakingConfig>,
 
     #[account(
@@ -73,6 +91,7 @@ pub struct Compound<'info> {
         associated_token::mint = yeshua_mint,
         associated_token::authority = staking_config,
         associated_token::token_program = token_program,
+        address = staking_config.staking_vault @ ErrorCode::UnauthorizedStakingVault,
     )]
     pub staking_vault: InterfaceAccount<'info, TokenAccount>,
 
@@ -82,6 +101,7 @@ pub struct Compound<'info> {
         token::authority = staking_config,
         token::token_program = token_program,
         seeds = [b"reward_vault"],
+        address = staking_config.reward_vault,
         bump
     )]
     pub reward_vault: InterfaceAccount<'info, TokenAccount>,
@@ -100,7 +120,7 @@ pub struct Compound<'info> {
         constraint = stake_position.index < user_position_counter.count
     )]
     pub stake_position: Account<'info, StakePosition>,
-
+    #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,

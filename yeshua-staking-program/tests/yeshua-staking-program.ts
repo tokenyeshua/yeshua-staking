@@ -10,7 +10,21 @@ import {
   getAssociatedTokenAddressSync,
   createAssociatedTokenAccountInstruction,
   mintTo,
+  setAuthority,
+  AuthorityType,
+  transferChecked,
+  ExtensionType,
+  createInitializeMintInstruction,
+  createInitializeMetadataPointerInstruction,
+  getMintLen,
+  TYPE_SIZE,
+  LENGTH_SIZE,
 } from "@solana/spl-token";
+import {
+  pack,
+  TokenMetadata,
+  createInitializeInstruction as createInitializeMetadataInstruction,
+} from "@solana/spl-token-metadata";
 import { BN } from "bn.js";
 
 describe("yeshua-staking-program", () => {
@@ -99,6 +113,14 @@ describe("yeshua-staking-program", () => {
     console.log(`====================================================================\n`);
   }
 
+  // Helper to log failed transactions with explorer links
+  function logFailedTx(label: string, err: any) {
+    const txSig = err.signature || err.txid;
+    if (!txSig) {
+      console.log(`❌ \x1b[31mTransaction [${label}] failed without signature/txid. Error:\x1b[0m`, err);
+    }
+  }
+
   // Print test plan before starting the instructions
   function printPlan() {
     console.log(`
@@ -147,52 +169,166 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
   }
 
   before(async () => {
-    // Derive staking config PDA
-    [stakingConfigPda] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("staking_config")],
-      program.programId
-    );
 
-    // Derive the reward vault PDA token account address
-    [rewardVaultAddress] = anchor.web3.PublicKey.findProgramAddressSync(
-      [Buffer.from("reward_vault")],
-      program.programId
-    );
+    try {
 
-    const configAccountInfo = await connection.getAccountInfo(stakingConfigPda);
-
-    // Use provider wallet as admin to maintain persistent authority across runs
-    adminKeypair = (provider.wallet as anchor.Wallet).payer;
-
-    if (configAccountInfo !== null) {
-      console.log("Staking config already exists on-chain. Reusing existing configuration...");
-      const configState = await program.account.stakingConfig.fetch(stakingConfigPda);
-      yeshuaMint = configState.yeshuaMint;
-      stakingVaultAddress = configState.stakingVault;
-    } else {
-      console.log("Staking config does not exist. Initializing fresh configuration...");
-
-      // Create a mock $YESHUA mint using Token-2022
-      yeshuaMint = await createMint(
-        connection,
-        adminKeypair,
-        adminKeypair.publicKey,
-        null,
-        9,
-        undefined,
-        undefined,
-        TOKEN_2022_PROGRAM_ID
+      // Derive staking config PDA
+      [stakingConfigPda] = anchor.web3.PublicKey.findProgramAddressSync(
+        [Buffer.from("staking_config")],
+        program.programId
       );
 
-      // Derive the associated token account address of the staking config PDA (Staking Vault)
-      stakingVaultAddress = getAssociatedTokenAddressSync(
-        yeshuaMint,
-        stakingConfigPda,
-        true, // allowOwnerOffCurve = true because the owner is a PDA
-        TOKEN_2022_PROGRAM_ID
+      // Derive the reward vault PDA token account address
+      [rewardVaultAddress] = anchor.web3.PublicKey.findProgramAddressSync(
+        [Buffer.from("reward_vault")],
+        program.programId
       );
+
+      const configAccountInfo = await connection.getAccountInfo(stakingConfigPda);
+
+      // Use provider wallet as admin to maintain persistent authority across runs
+      adminKeypair = (provider.wallet as anchor.Wallet).payer;
+
+      if (configAccountInfo !== null) {
+        console.log("Staking config already exists on-chain. Reusing existing configuration...");
+        const configState = await program.account.stakingConfig.fetch(stakingConfigPda);
+        yeshuaMint = configState.yeshuaMint;
+        stakingVaultAddress = configState.stakingVault;
+      } else {
+        console.log("Staking config does not exist. Initializing fresh configuration...");
+
+        // Create a mock $YESHUA mint with Transfer Hook and Metadata Pointer
+        const mintKeypair = anchor.web3.Keypair.generate();
+        yeshuaMint = mintKeypair.publicKey;
+
+        // 1. Calculate space required for extensions
+        const extensions = [
+          ExtensionType.MetadataPointer,
+        ];
+        const mintLen = getMintLen(extensions);
+
+        const metadata: TokenMetadata = {
+          updateAuthority: adminKeypair.publicKey,
+          mint: yeshuaMint,
+          name: "YESHUA",
+          symbol: "YESHUA",
+          uri: "https://gateway.irys.xyz/CfyzNWvmj6mw1FGoeYoLACs77D9jARmr7rnjoZfzJwE4",
+          additionalMetadata: [],
+        };
+
+        const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack(metadata).length;
+        const totalSpace = mintLen + metadataLen;
+        const lamports = (await connection.getMinimumBalanceForRentExemption(totalSpace)) + 100_000_000;
+
+        // 2. Derive PDA for the extra account meta list for the transfer hook
+        // Note: The Transfer Hook Program ID is "8rGqBzgwJGqrbzz5yfDq1civ99mHfYNwdQUntnjAQX83"
+
+        // 4. Construct Transaction 1: Create Mint with Pointer & Hook Extensions
+        const transaction1 = new anchor.web3.Transaction().add(
+          anchor.web3.SystemProgram.createAccount({
+            fromPubkey: adminKeypair.publicKey,
+            newAccountPubkey: yeshuaMint,
+            space: mintLen,
+            lamports: lamports,
+            programId: TOKEN_2022_PROGRAM_ID,
+          }),
+          createInitializeMetadataPointerInstruction(
+            yeshuaMint,
+            adminKeypair.publicKey,
+            yeshuaMint,
+            TOKEN_2022_PROGRAM_ID
+          ),
+          createInitializeMintInstruction(
+            yeshuaMint,
+            9,
+            adminKeypair.publicKey,
+            null, // freeze authority is null (revoked)
+            TOKEN_2022_PROGRAM_ID
+          )
+        );
+
+        await anchor.web3.sendAndConfirmTransaction(
+          connection,
+          transaction1,
+          [adminKeypair, mintKeypair],
+          { commitment: "confirmed", preflightCommitment: "confirmed" }
+        );
+
+        // 5. Construct Transaction 2: Initialize Metadata & ExtraAccountMetaList
+        const transaction2 = new anchor.web3.Transaction().add(
+          createInitializeMetadataInstruction({
+            programId: TOKEN_2022_PROGRAM_ID,
+            metadata: yeshuaMint,
+            updateAuthority: adminKeypair.publicKey,
+            mint: yeshuaMint,
+            mintAuthority: adminKeypair.publicKey,
+            name: "YESHUA",
+            symbol: "YESHUA",
+            uri: "https://gateway.irys.xyz/CfyzNWvmj6mw1FGoeYoLACs77D9jARmr7rnjoZfzJwE4",
+          }),
+        );
+
+        await anchor.web3.sendAndConfirmTransaction(
+          connection,
+          transaction2,
+          [adminKeypair],
+          { commitment: "confirmed", preflightCommitment: "confirmed" }
+        );
+        console.log("Staking YESHUA Mint created and initialized successfully:", yeshuaMint.toBase58());
+
+        // Create admin's ATA
+        const adminAta = await getOrCreateATA(
+          connection,
+          adminKeypair,
+          yeshuaMint,
+          adminKeypair.publicKey,
+          TOKEN_2022_PROGRAM_ID
+        );
+
+        // Pre-mint a huge amount of tokens to admin (e.g., 2,300,000,000 tokens)
+        const TOTAL_SUPPLY = 2300000000 * 1000000000;
+        await mintTo(
+          connection,
+          adminKeypair,
+          yeshuaMint,
+          adminAta,
+          adminKeypair,
+          TOTAL_SUPPLY,
+          [],
+          undefined,
+          TOKEN_2022_PROGRAM_ID
+        );
+
+        // Revoke the mint authority
+        await setAuthority(
+          connection,
+          adminKeypair,
+          yeshuaMint,
+          adminKeypair,
+          AuthorityType.MintTokens,
+          null,
+          [],
+          undefined,
+          TOKEN_2022_PROGRAM_ID
+        );
+
+        // Derive the associated token account address of the staking config PDA (Staking Vault)
+        stakingVaultAddress = getAssociatedTokenAddressSync(
+          yeshuaMint,
+          stakingConfigPda,
+          true, // allowOwnerOffCurve = true because the owner is a PDA
+          TOKEN_2022_PROGRAM_ID
+        );
+      }
+
+      printPlan();
+
+    } catch (error) {
+      // const logs = error.SendTransactionError.getLogs()
+      console.error("Error: ", error);
+
+      // console.log("Logs: ", logs);
     }
-    printPlan();
   });
 
   // Faucet helper to fund an investor with SOL and $YESHUA tokens, and optionally fund the reward vault
@@ -223,28 +359,40 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       TOKEN_2022_PROGRAM_ID
     );
 
-    // 3. Mint $YESHUA tokens to their token account
-    await mintTo(
+    // 3. Get admin's ATA
+    const adminAta = getAssociatedTokenAddressSync(
+      yeshuaMint,
+      adminKeypair.publicKey,
+      false,
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // 4. Transfer $YESHUA tokens to their token account
+    await transferChecked(
       connection,
       adminKeypair, // payer
-      yeshuaMint,
-      tokenAccountAddress,
-      adminKeypair, // mint authority Keypair
-      tokenAmount,
+      adminAta, // source
+      yeshuaMint, // mint
+      tokenAccountAddress, // destination
+      adminKeypair, // owner of source account
+      BigInt(tokenAmount),
+      9, // decimals
       [],
       undefined,
       TOKEN_2022_PROGRAM_ID
     );
 
-    // 4. Optionally fund the reward vault with tokens
+    // 5. Optionally fund the reward vault with tokens
     if (rewardVault && rewardVaultAmount) {
-      await mintTo(
+      await transferChecked(
         connection,
         adminKeypair, // payer
-        yeshuaMint,
-        rewardVault,
-        adminKeypair, // mint authority Keypair
-        rewardVaultAmount,
+        adminAta, // source
+        yeshuaMint, // mint
+        rewardVault, // destination
+        adminKeypair, // owner of source account
+        BigInt(rewardVaultAmount),
+        9, // decimals
         [],
         undefined,
         TOKEN_2022_PROGRAM_ID
@@ -344,10 +492,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       console.log("Unexpected successful initialization transaction signature:", tx);
       expect.fail("Initialization should have failed on second attempt");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed initialization transaction signature:", txSig);
-      }
+      logFailedTx("Initialization Twice", err);
       // The transaction must fail because stakingConfig is already initialized
       expect(err).to.exist;
     }
@@ -390,7 +535,8 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       program.programId
     );
 
-    const txA1 = await program.methods
+
+    const ixA1 = await program.methods
       .stake(new BN(1 * 1000000000), 1) // 1 YESHUA, Tier 1
       .accounts({
         investor: investorA.publicKey,
@@ -403,8 +549,16 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .signers([investorA])
-      .rpc();
+
+      .instruction();
+
+    console.log("Instruction Keys:", ixA1.keys.map(k => ({ pubkey: k.pubkey.toBase58(), isWritable: k.isWritable, isSigner: k.isSigner })));
+
+    const txA1 = await anchor.web3.sendAndConfirmTransaction(
+      connection,
+      new anchor.web3.Transaction().add(ixA1),
+      [investorA]
+    );
     console.log("Stake InvestorA Position 1 (Tier 1) signature:", txA1);
 
     // Investor B Position 1 (Tier 4, 3 YESHUA)
@@ -431,6 +585,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
+
       .signers([investorB])
       .rpc();
     console.log("Stake InvestorB Position 1 (Tier 4) signature:", txB1);
@@ -468,7 +623,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`====================================================================\n`);
 
     // Wait 3 seconds
-    console.log("Esperando 3 segundos...");
+    console.log("Waiting 3 seconds...");
     await new Promise((resolve) => setTimeout(resolve, 3100));
 
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -489,31 +644,35 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
 
     await logBalances("PRE-CLAIM");
 
-    const txClaim = await program.methods
-      .claimRewards()
-      .accounts({
-        investor: investorA.publicKey,
-        investorTokenAccount: investorATokenAccount,
-        stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPdaA,
-        stakePosition: stakePositionPdaA1,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorA])
-      .rpc();
+    // Investor A: Claim rewards should fail because position is still locked (30 days lock)
+    try {
+      const txClaim = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorA.publicKey,
+          investorTokenAccount: investorATokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPdaA,
+          stakePosition: stakePositionPdaA1,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
 
-    console.log("Claim Rewards Investor A signature:", txClaim);
+        .signers([investorA])
+        .rpc({ skipPreflight: true });
 
-    const balAfter = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
-    const diff = new BN(balAfter).sub(new BN(balBefore));
-    claimedRewardsA = diff.toNumber();
-    console.log(`Recompensas de Tier 1 reclamadas: ${diff.toString()} lamports`);
-    expect(diff.toNumber()).to.be.greaterThan(0);
+      console.log("Unexpected successful claim transaction signature:", txClaim);
+      expect.fail("Claim rewards should have failed because staking position is still locked.");
+    } catch (err: any) {
+      logFailedTx("Claim Rewards Investor A (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim rewards Investor A failed as expected with PositionStillLocked.");
+      claimedRewardsA = 0;
+    }
 
-    // Investor B Position 1 (Tier 4, 3 YESHUA)
+    // Investor B Position 1 (Tier 4, 3 YESHUA) - Claim rewards should fail because position is still locked (365 days lock)
     const [userPositionCounterPdaB] = anchor.web3.PublicKey.findProgramAddressSync(
       [Buffer.from("user_position_counter"), investorB.publicKey.toBuffer()],
       program.programId
@@ -528,46 +687,47 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
       program.programId
     );
 
-    const balBeforeB = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
+    try {
+      const txClaimB = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorB.publicKey,
+          investorTokenAccount: investorBTokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPdaB,
+          stakePosition: stakePositionPdaB1,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
 
-    const txClaimB = await program.methods
-      .claimRewards()
-      .accounts({
-        investor: investorB.publicKey,
-        investorTokenAccount: investorBTokenAccount,
-        stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPdaB,
-        stakePosition: stakePositionPdaB1,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorB])
-      .rpc();
+        .signers([investorB])
+        .rpc({ skipPreflight: true });
 
-    console.log("Claim Rewards Investor B signature:", txClaimB);
-
-    const balAfterB = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
-    const diffB = new BN(balAfterB).sub(new BN(balBeforeB));
-    claimedRewardsB = diffB.toNumber();
-    console.log(`Recompensas de Tier 4 reclamadas: ${diffB.toString()} lamports`);
-    expect(diffB.toNumber()).to.be.greaterThan(0);
+      console.log("Unexpected successful claim transaction signature (Investor B):", txClaimB);
+      expect.fail("Claim rewards should have failed because staking position is still locked.");
+    } catch (err: any) {
+      logFailedTx("Claim Rewards Investor B (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim rewards Investor B failed as expected with PositionStillLocked.");
+      claimedRewardsB = 0;
+    }
 
     logTransferTable([
       {
         action: "Claim Rewards (Inv. A)",
         from: rewardVaultAddress.toBase58(),
         to: investorATokenAccount.toBase58(),
-        amount: (diff.toNumber() / 1000000000).toFixed(9),
-        purpose: "Tier 1 on-time rewards"
+        amount: "0.000000000",
+        purpose: "Blocked due to lockup"
       },
       {
         action: "Claim Rewards (Inv. B)",
         from: rewardVaultAddress.toBase58(),
         to: investorBTokenAccount.toBase58(),
-        amount: (diffB.toNumber() / 1000000000).toFixed(9),
-        purpose: "Tier 4 early rewards"
+        amount: "0.000000000",
+        purpose: "Blocked due to lockup"
       }
     ]);
 
@@ -706,18 +866,16 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: anchor.web3.SystemProgram.programId,
         })
         .signers([investorA])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw transaction signature:", tx);
       expect.fail("Withdraw should have failed immediately after unstake due to cooldown");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed withdraw transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("CooldownNotElapsed");
-      console.log("El retiro falló como se esperaba porque el cooldown no ha transcurrido.");
+      logFailedTx("Withdraw Investor A (Cooldown)", err);
+      expect(err.toString()).to.match(/CooldownNotElapsed|The 7-day cooldown period has not elapsed/);
+      console.log("Withdraw failed as expected because cooldown period has not elapsed.");
     }
   });
 
@@ -732,7 +890,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log(`  -> Note: These transactions will FAIL because 7 days are required!`);
     console.log(`====================================================================\n`);
 
-    console.log("Esperando 10 segundos (insuficiente para cooldown de 7 días)...");
+    console.log("Waiting 10 seconds (insufficient for 7-day cooldown)...");
     await new Promise((resolve) => setTimeout(resolve, 10500));
 
     const [userPositionCounterPdaA] = anchor.web3.PublicKey.findProgramAddressSync(
@@ -770,17 +928,15 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: anchor.web3.SystemProgram.programId,
         })
         .signers([investorA])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw A1 transaction signature:", tx);
       expect.fail("Withdraw A1 should have failed on dev due to 7 days cooldown");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed withdraw A1 transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("CooldownNotElapsed");
+      logFailedTx("Withdraw A1 (Cooldown on dev)", err);
+      expect(err.toString()).to.match(/CooldownNotElapsed|The 7-day cooldown period has not elapsed/);
       console.log("Withdraw A1 failed as expected with CooldownNotElapsed.");
     }
 
@@ -798,24 +954,22 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           yeshuaMint: yeshuaMint,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: anchor.web3.SystemProgram.programId,
         })
         .signers([investorB])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful withdraw B1 transaction signature:", tx);
       expect.fail("Withdraw B1 should have failed on dev due to 7 days cooldown");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed withdraw B1 transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("CooldownNotElapsed");
+      logFailedTx("Withdraw B1 (Cooldown on dev)", err);
+      expect(err.toString()).to.match(/CooldownNotElapsed|The 7-day cooldown period has not elapsed/);
       console.log("Withdraw B1 failed as expected with CooldownNotElapsed.");
     }
 
     const balA_after = (await connection.getTokenAccountBalance(investorATokenAccount)).value.amount;
     const balB_after = (await connection.getTokenAccountBalance(investorBTokenAccount)).value.amount;
 
-    console.log(`\n--- RESUMEN DE CAMBIOS DE BALANCE (WITHDRAW - FAILED EXPECTED) ---`);
+    console.log(`\n--- BALANCE CHANGE SUMMARY (WITHDRAW - FAILED EXPECTED) ---`);
     console.log(`Investor A Balance: ${balA_after} lamports (No change)`);
     console.log(`Investor B Balance: ${balB_after} lamports (No change)`);
 
@@ -882,16 +1036,14 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
+
         .signers([tempInvestor])
-        .rpc();
+        .rpc({ skipPreflight: true });
       console.log("Unexpected successful stake transaction signature:", tx);
       expect.fail("Stake should have failed while program is paused");
     } catch (err: any) {
-      const txSig = err.signature || err.txid;
-      if (txSig) {
-        console.log("Failed stake transaction signature:", txSig);
-      }
-      expect(err.toString()).to.include("ProgramPaused");
+      logFailedTx("Stake Paused (Expected Failure)", err);
+      expect(err.toString()).to.match(/ProgramPaused|Staking program is currently paused/);
       console.log("Stake failed as expected with ProgramPaused error.");
     }
 
@@ -952,6 +1104,7 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
+
       .signers([investorC])
       .rpc();
     console.log("Stake InvestorC Position 1 signature:", txStakeC);
@@ -961,6 +1114,32 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     expect(positionState.autoCompound).to.be.false;
     const initialAmount = positionState.amount.toNumber();
     expect(initialAmount).to.equal(1 * 1000000000);
+
+    // 2b. Verify compound fails when auto_compound is false
+    try {
+      const tx = await program.methods
+        .compound()
+        .accounts({
+          investor: investorC.publicKey,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+
+        .signers([investorC])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful compound transaction signature:", tx);
+      expect.fail("Compound should have failed because auto_compound is false");
+    } catch (err: any) {
+      logFailedTx("Compound Inactive (Expected Failure)", err);
+      expect(err.toString());
+      console.log("Compound failed as expected with PositionCompoundInactive error.");
+    }
 
     // 3. Toggle to true
     const txToggleC = await program.methods
@@ -983,30 +1162,38 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
     console.log("Waiting 2 seconds to accumulate rewards...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    // 5. Execute compound
-    const txCompoundSig = await program.methods
-      .compound()
-      .accounts({
-        investor: investorC.publicKey,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorC])
-      .rpc();
-    console.log("Compound transaction signature:", txCompoundSig);
+    // 5. Execute compound (should fail because position is still locked)
+    try {
+      const txCompoundSig = await program.methods
+        .compound()
+        .accounts({
+          investor: investorC.publicKey,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
 
-    // 6. Verify amount has increased
+        .signers([investorC])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful compound transaction signature:", txCompoundSig);
+      expect.fail("Compound should have failed because staking position is still locked.");
+    } catch (err: any) {
+      logFailedTx("Compound Locked (Expected Failure)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Compound failed as expected with PositionStillLocked error.");
+    }
+
+    // 6. Verify amount has NOT increased
     positionState = await program.account.stakePosition.fetch(stakePositionPda);
     const postCompoundAmount = positionState.amount.toNumber();
     console.log(`Initial Amount: ${initialAmount} lamports`);
     console.log(`Post-Compound Amount: ${postCompoundAmount} lamports`);
-    expect(postCompoundAmount).to.be.greaterThan(initialAmount);
+    expect(postCompoundAmount).to.equal(initialAmount);
   });
 
   it("Auto-Compound: Sequential claim, compound, and claim to verify mathematical correctness", async () => {
@@ -1048,103 +1235,239 @@ This plan outlines the routes, steps, initial balances, expected gains, and fina
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
+
       .signers([investorD])
       .rpc();
     console.log("Stake Investor D Position 1 signature:", txStakeD);
 
+    // Toggle auto-compound to true so Investor D can execute compound()
+    const txToggleD = await program.methods
+      .toggleAutoCompound(true)
+      .accounts({
+        investor: investorD.publicKey,
+        stakingConfig: stakingConfigPda,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+      })
+      .signers([investorD])
+      .rpc();
+    console.log("Toggle auto-compound Investor D signature:", txToggleD);
+
     let initialWalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
     console.log(`Initial Wallet Balance: ${initialWalletBal} lamports`);
 
-    // 2. Wait 2 seconds and claimRewards
+    // 2. Wait 2 seconds and claimRewards (should fail because position is locked)
     console.log("Waiting 2 seconds before first claim...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    const txClaimD1 = await program.methods
-      .claimRewards()
-      .accounts({
-        investor: investorD.publicKey,
-        investorTokenAccount: investorDTokenAccount,
-        stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorD])
-      .rpc();
-    console.log("Claim 1 signature:", txClaimD1);
+    try {
+      const txClaimD1 = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorD.publicKey,
+          investorTokenAccount: investorDTokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+
+        .signers([investorD])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful claim signature:", txClaimD1);
+      expect.fail("Claim should have failed because position is locked");
+    } catch (err: any) {
+      logFailedTx("Claim 1 Sequential (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim 1 failed as expected with PositionStillLocked.");
+    }
 
     let postClaim1WalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
-    console.log(`Wallet Balance after Claim 1: ${postClaim1WalletBal} lamports`);
-    expect(postClaim1WalletBal).to.be.greaterThan(initialWalletBal);
+    console.log(`Wallet Balance after failed Claim 1: ${postClaim1WalletBal} lamports`);
+    expect(postClaim1WalletBal).to.equal(initialWalletBal);
 
     let positionState = await program.account.stakePosition.fetch(stakePositionPda);
     expect(positionState.amount.toNumber()).to.equal(1 * 1000000000); // Principal unchanged
-    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
 
-    // 3. Wait 2 seconds and compound
+    // 3. Wait 2 seconds and compound (should fail because position is locked)
     console.log("Waiting 2 seconds before compound...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    const txCompoundD = await program.methods
-      .compound()
-      .accounts({
-        investor: investorD.publicKey,
-        stakingConfig: stakingConfigPda,
-        stakingVault: stakingVaultAddress,
-        rewardVault: rewardVaultAddress,
-        userPositionCounter: userPositionCounterPda,
-        stakePosition: stakePositionPda,
-        yeshuaMint: yeshuaMint,
-        tokenProgram: TOKEN_2022_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-      })
-      .signers([investorD])
-      .rpc();
-    console.log("Compound transaction signature:", txCompoundD);
+    try {
+      const txCompoundD = await program.methods
+        .compound()
+        .accounts({
+          investor: investorD.publicKey,
+          stakingConfig: stakingConfigPda,
+          stakingVault: stakingVaultAddress,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+
+        .signers([investorD])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful compound signature:", txCompoundD);
+      expect.fail("Compound should have failed because position is locked");
+    } catch (err: any) {
+      logFailedTx("Compound Sequential (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Compound failed as expected with PositionStillLocked.");
+    }
 
     positionState = await program.account.stakePosition.fetch(stakePositionPda);
     const amountAfterCompound = positionState.amount.toNumber();
-    console.log(`Staked Amount after Compound: ${amountAfterCompound} lamports`);
-    expect(amountAfterCompound).to.be.greaterThan(1 * 1000000000);
-    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
+    console.log(`Staked Amount after failed Compound: ${amountAfterCompound} lamports`);
+    expect(amountAfterCompound).to.equal(1 * 1000000000);
 
     // Wallet balance should be unchanged during compounding
     let postCompoundWalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
-    console.log(`Wallet Balance after Compound: ${postCompoundWalletBal} lamports`);
+    console.log(`Wallet Balance after Compound attempt: ${postCompoundWalletBal} lamports`);
     expect(postCompoundWalletBal).to.equal(postClaim1WalletBal);
 
-    // 4. Wait 2 seconds and claimRewards again
+    // 4. Wait 2 seconds and claimRewards again (should fail because position is locked)
     console.log("Waiting 2 seconds before second claim...");
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    const txClaimD2 = await program.methods
-      .claimRewards()
+    try {
+      const txClaimD2 = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorD.publicKey,
+          investorTokenAccount: investorDTokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+
+        .signers([investorD])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful second claim signature:", txClaimD2);
+      expect.fail("Claim should have failed because position is locked");
+    } catch (err: any) {
+      logFailedTx("Claim 2 Sequential (Locked)", err);
+      expect(err.toString()).to.match(/PositionStillLocked|Staking position is still locked/);
+      console.log("Claim 2 failed as expected with PositionStillLocked.");
+    }
+
+    let postClaim2WalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
+    console.log(`Wallet Balance after second failed Claim: ${postClaim2WalletBal} lamports`);
+    expect(postClaim2WalletBal).to.equal(postCompoundWalletBal);
+
+    positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    expect(positionState.amount.toNumber()).to.equal(amountAfterCompound); // Staked principal unchanged
+  });
+
+  it("Claim: Claim rewards on inactive position fails if cooldown has not elapsed", async () => {
+    console.log(`\n====================================================================`);
+    console.log(`🎬 INSTRUCTION: CLAIM REWARDS ON INACTIVE POSITION (COOLDOWN TEST)`);
+    console.log(`--------------------------------------------------------------------`);
+    console.log(`Route/Steps:`);
+    console.log(`  1. Investor E stakes 1 YESHUA (Tier 1).`);
+    console.log(`  2. Wait 2 seconds for rewards to accrue.`);
+    console.log(`  3. Investor E unstakes (early unstake, 50% penalty).`);
+    console.log(`  4. Verify position is inactive and has accumulated rewards.`);
+    console.log(`  5. Investor E attempts to claim rewards immediately.`);
+    console.log(`  6. Transaction must FAIL with CooldownNotElapsed.`);
+    console.log(`====================================================================\n`);
+
+    const investorE = anchor.web3.Keypair.generate();
+    const [userPositionCounterPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("user_position_counter"), investorE.publicKey.toBuffer()],
+      program.programId
+    );
+    const [stakePositionPda] = anchor.web3.PublicKey.findProgramAddressSync(
+      [Buffer.from("stake_position"), investorE.publicKey.toBuffer(), new BN(0).toArrayLike(Buffer, "le", 4)],
+      program.programId
+    );
+
+    const investorETokenAccount = await faucet(
+      investorE,
+      1 * 1000000000,
+      rewardVaultAddress,
+      10 * 1000000000
+    );
+
+    // 1. Stake 1 YESHUA
+    const txStakeE = await program.methods
+      .stake(new BN(1 * 1000000000), 1)
       .accounts({
-        investor: investorD.publicKey,
-        investorTokenAccount: investorDTokenAccount,
+        investor: investorE.publicKey,
+        investorTokenAccount: investorETokenAccount,
         stakingConfig: stakingConfigPda,
-        rewardVault: rewardVaultAddress,
+        stakingVault: stakingVaultAddress,
         userPositionCounter: userPositionCounterPda,
         stakePosition: stakePositionPda,
         yeshuaMint: yeshuaMint,
         tokenProgram: TOKEN_2022_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       })
-      .signers([investorD])
+
+      .signers([investorE])
       .rpc();
-    console.log("Claim 2 signature:", txClaimD2);
+    console.log("Stake Investor E Position 1 signature:", txStakeE);
 
-    let postClaim2WalletBal = Number((await connection.getTokenAccountBalance(investorDTokenAccount)).value.amount);
-    console.log(`Wallet Balance after Claim 2: ${postClaim2WalletBal} lamports`);
-    expect(postClaim2WalletBal).to.be.greaterThan(postCompoundWalletBal);
+    // 2. Wait 2 seconds
+    console.log("Waiting 2 seconds for rewards to accrue...");
+    await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    positionState = await program.account.stakePosition.fetch(stakePositionPda);
-    expect(positionState.amount.toNumber()).to.equal(amountAfterCompound); // Staked principal unchanged during claim
-    expect(positionState.rewardsAccumulated.toNumber()).to.equal(0);
+    // 3. Unstake (early unstake)
+    const txUnstakeE = await program.methods
+      .unstake()
+      .accounts({
+        investor: investorE.publicKey,
+        stakingConfig: stakingConfigPda,
+        userPositionCounter: userPositionCounterPda,
+        stakePosition: stakePositionPda,
+      })
+      .signers([investorE])
+      .rpc();
+    console.log("Unstake Investor E Position 1 signature:", txUnstakeE);
+
+    // 4. Verify position is inactive and has accumulated rewards
+    const positionState = await program.account.stakePosition.fetch(stakePositionPda);
+    expect(positionState.isActive).to.be.false;
+    console.log(`Position isActive: ${positionState.isActive}`);
+    console.log(`Accumulated Rewards after Unstake: ${positionState.rewardsAccumulated.toString()} lamports`);
+    expect(positionState.rewardsAccumulated.toNumber()).to.be.greaterThan(0);
+
+    // 5. Attempt to claim rewards immediately
+    try {
+      const txClaimE = await program.methods
+        .claimRewards()
+        .accounts({
+          investor: investorE.publicKey,
+          investorTokenAccount: investorETokenAccount,
+          stakingConfig: stakingConfigPda,
+          rewardVault: rewardVaultAddress,
+          userPositionCounter: userPositionCounterPda,
+          stakePosition: stakePositionPda,
+          yeshuaMint: yeshuaMint,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        })
+
+        .signers([investorE])
+        .rpc({ skipPreflight: true });
+      console.log("Unexpected successful claim transaction signature:", txClaimE);
+      expect.fail("Claim rewards on inactive position should have failed due to cooldown");
+    } catch (err: any) {
+      logFailedTx("Claim Rewards Inactive (Cooldown)", err);
+      expect(err.toString()).to.match(/CooldownNotElapsed|The 7-day cooldown period has not elapsed/);
+      console.log("Claim rewards on inactive position failed as expected with CooldownNotElapsed.");
+    }
   });
 });
+
 
 

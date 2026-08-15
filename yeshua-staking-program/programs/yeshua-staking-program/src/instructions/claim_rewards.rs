@@ -4,30 +4,52 @@ use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_2022::Token2022,
-    token_interface::{self, Mint, TokenAccount, TransferChecked},
+    token_interface::{Mint, TokenAccount},
 };
 
-pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
-    require!(!ctx.accounts.staking_config.is_paused, ErrorCode::ProgramPaused);
+pub fn claim_rewards<'info>(ctx: Context<'_, '_, '_, 'info, ClaimRewards<'info>>) -> Result<()> {
+    require!(
+        !ctx.accounts.staking_config.is_paused,
+        ErrorCode::ProgramPaused
+    );
 
     let current_time = Clock::get()?.unix_timestamp;
 
-    // 1. Check if the position is active
+    // 1. Check if the position is active or inactive and enforce correct validations
     let stake_position = &mut ctx.accounts.stake_position;
-    require!(stake_position.is_active, ErrorCode::PositionAlreadyInactive);
 
-    // 2. Find the tier's APY
-    let tier_selected = ctx
-        .accounts
-        .staking_config
-        .tier_list
-        .iter()
-        .find(|t| t.id == stake_position.tier)
-        .ok_or(error!(ErrorCode::InvalidTier))?;
+    let pending_rewards = if stake_position.is_active {
+        // Active position: must be past lock_end
+        require!(
+            current_time > stake_position.lock_end,
+            ErrorCode::PositionStillLocked
+        );
 
-    // 3. Calculate pending rewards
-    let pending_rewards =
-        stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?;
+        // Find the tier's APY
+        let tier_selected = ctx
+            .accounts
+            .staking_config
+            .tier_list
+            .iter()
+            .find(|t| t.id == stake_position.tier)
+            .ok_or(error!(ErrorCode::InvalidTier))?;
+
+        // Calculate pending rewards
+        stake_position.calculate_pending_rewards(current_time, tier_selected.apy)?
+    } else {
+        // Inactive position: no new rewards accumulate after unstake.
+        // But we must ensure the cooldown period has elapsed.
+        let elapsed = current_time
+            .checked_sub(stake_position.unstake_requested_at)
+            .ok_or(error!(ErrorCode::MathOverflow))?;
+
+        require!(
+            elapsed >= ctx.accounts.staking_config.cooldown_period,
+            ErrorCode::CooldownNotElapsed
+        );
+
+        0
+    };
 
     // Total rewards to claim is any previously accumulated + the new pending rewards
     let total_to_claim = stake_position
@@ -45,19 +67,19 @@ pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
     stake_position.last_claimed_at = std::cmp::min(current_time, stake_position.lock_end);
 
     // 5. Transfer rewards to investor
-    let transfer_accounts = TransferChecked {
-        from: ctx.accounts.reward_vault.to_account_info(),
-        mint: ctx.accounts.yeshua_mint.to_account_info(),
-        to: ctx.accounts.investor_token_account.to_account_info(),
-        authority: ctx.accounts.staking_config.to_account_info(),
-    };
-    let cpi_program = ctx.accounts.token_program.to_account_info();
-
     let staking_config_bump = ctx.accounts.staking_config.bump;
     let signer_seeds: &[&[&[u8]]] = &[&[b"staking_config", &[staking_config_bump]]];
 
-    let cpi_ctx = CpiContext::new_with_signer(cpi_program, transfer_accounts, signer_seeds);
-    token_interface::transfer_checked(cpi_ctx, total_to_claim, ctx.accounts.yeshua_mint.decimals)?;
+    crate::utils::invoke_transfer_checked(
+        &ctx.accounts.token_program.to_account_info(),
+        &ctx.accounts.reward_vault.to_account_info(),
+        &ctx.accounts.yeshua_mint.to_account_info(),
+        &ctx.accounts.investor_token_account.to_account_info(),
+        &ctx.accounts.staking_config.to_account_info(),
+        signer_seeds,
+        total_to_claim,
+        ctx.accounts.yeshua_mint.decimals,
+    )?;
 
     Ok(())
 }
@@ -84,6 +106,7 @@ pub struct ClaimRewards<'info> {
         token::authority = staking_config,
         token::token_program = token_program,
         seeds = [b"reward_vault"],
+        address = staking_config.reward_vault,
         bump
     )]
     pub reward_vault: InterfaceAccount<'info, TokenAccount>,
@@ -103,6 +126,7 @@ pub struct ClaimRewards<'info> {
     )]
     pub stake_position: Account<'info, StakePosition>,
 
+    #[account(address = staking_config.yeshua_mint @ ErrorCode::WrongYeshuaMint)]
     pub yeshua_mint: InterfaceAccount<'info, Mint>,
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,
