@@ -1,6 +1,6 @@
 # YESHUA Staking Protocol
 
-This repository contains the smart contracts for the **Custom Staking Program** of the **Project Yeshua** ecosystem, developed by **Project Yeshua** on the high-performance **Solana** blockchain.
+This repository contains the smart contracts for the **Custom Staking Program** of the **Project Yeshua** ecosystem on the high-performance **Solana** blockchain.
 
 The protocol is designed to offer a secure, transparent, and non-inflationary staking model with fixed annual yields (Fixed APY) tiered by lock periods, funded through a dedicated community pool of 368,000,000 $YESHUA.
 
